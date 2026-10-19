@@ -9,10 +9,10 @@ Canlı projeler ──(Sentry / Alertmanager / webhook)──▶ 27 Canlı Hata 
                                                         │  aynı hatayı birleştirir, yerel AI ön analiz
                                                         │  /olaykapat 7 neden: …  ──▶ egitim-verisi.json ──▶ llm/ince-ayar
                                                         ▼  /olaykuyruk 7
-Telegram /is proje: … ──▶ 28 İş Kuyruğu (yerel AI maddelere böler) ──▶ is-kuyrugu.json
+Telegram /is proje: … ──▶ 28 İş Kuyruğu (yerel AI maddelere böler: plan = 1..n madde) ──▶ is-kuyrugu.json
                                                         ▲
-     araclar/claude-kuyrugu.py (bilgisayarınızda) ──────┘  her iş = yeni, kısa `claude -p` oturumu
-                                                           sonuç + maliyet ──▶ Telegram ✅
+     araclar/claude-kuyrugu.py (bilgisayarınızda) ──────┘  HER MADDE = yeni, kısa `claude -p` oturumu
+                                                           madde bitti ✅ → sıradaki · limit ⏸ → sonra aynı yerden
 ```
 
 ## Neler eklendi
@@ -20,8 +20,8 @@ Telegram /is proje: … ──▶ 28 İş Kuyruğu (yerel AI maddelere böler) �
 | Parça | Ne yapar |
 |---|---|
 | `workflows/27-canli-hata-analisti.json` | `POST /webhook/olay` (kendi biçimimiz, Sentry webhook, Alertmanager/Grafana) + 10 dakikada bir Sentry yoklaması. Parmak iziyle tekrarları birleştirir (sayılar/id'ler atılır), yığından kütüphane satırlarını ayıklar, yeni hataları yerel AI ile analiz eder. Bildirim yalnızca yeni / geri dönen / 10-100-1000 eşiğini geçen / çözülen hatada. `GET /webhook/olaylar[?id=7]` |
-| `workflows/28-is-kuyrugu.json` | `/is web-app: …` → yerel AI maddeler + kabul ölçütleri → Claude kartı. `POST /webhook/kuyruk` (`liste, is, ekle, al, sonuc, iptal`) |
-| `araclar/claude-kuyrugu.py` | Kuyruktaki işi alır, proje klasöründe `claude -p` çalıştırır (varsayılan **plan modu**, `--yaz` ile değişiklik), sonucu bildirir. Yalnızca standart kütüphane |
+| `workflows/28-is-kuyrugu.json` | `/is web-app: …` → yerel AI maddeler + kabul ölçütleri → **plan**. Maddeler **sırayla, tek tek** verilir; her maddenin kartı alındığı an kurulur: o madde + önceki maddelerin kısa özetleri + sonraki maddelerin yalnızca başlıkları. Madde başarısızsa plan durur (`/isdevam`), limit dolarsa madde geri sıraya girer. `POST /webhook/kuyruk` (`liste, is, ekle, al, sonuc, devam, iptal`) |
+| `araclar/claude-kuyrugu.py` | Sıradaki maddeyi alır, proje klasöründe yeni bir `claude -p` oturumu açar (varsayılan **plan modu**, kodu yazdırmak için `--yaz`), sonucu bildirir, sıradakine geçer. Kullanım limitini tanır; `--surekli` ile bekleyip kaldığı yerden sürer. Yalnızca standart kütüphane |
 | Workflow 05 | `/olaylar /olay /olaykapat /olaysessiz /olayac /olaykuyruk /is /kuyruk /isiptal` |
 | 04, 12, 13, 14 | Ollama adresi artık `OLLAMA_URL` (yerelai'nin Ollama'sı: `http://host.docker.internal:11434`) |
 | llm `ince-ayar/veri_hazirla.py` | `egitim-verisi.json`'u (`{"ornekler": [...]}`) doğrudan okur |
@@ -44,8 +44,9 @@ Telegram /is proje: … ──▶ 28 İş Kuyruğu (yerel AI maddelere böler) �
   - yanlış anahtar → 401; yeni hata → kayıt + yerel AI analizi + Telegram denemesi;
   - aynı hata farklı kullanıcı numarasıyla → **aynı kayıt**, sayı 2, yerel AI ikinci kez çağrılmadı;
   - Alertmanager `alerts[]` → ayrı kayıt, seviye "kritik"; `GET /webhook/olaylar` liste ve kart doğru;
-  - `/webhook/kuyruk` `is` → maddeler; `claude-kuyrugu.py` sahte bir `claude` ile işi aldı, proje
-    klasöründe plan modunda çalıştırdı, sonuç/maliyet/tur sayısı kuyruğa işlendi (`bitti`).
+  - `/webhook/kuyruk` `is` → 2 maddelik plan; `claude-kuyrugu.py --yaz` sahte bir `claude` ile 1. maddeyi
+    ayrı oturumda bitirdi, 2. maddede "usage limit" alınca maddeyi geri sıraya koyup durdu; ikinci çalıştırmada
+    **aynı maddeden** sürdü, plan `2/2 bitti`. Her oturumun kartı ~700-800 karakter.
 - ⚠️ Telegram'a bu ortamdan erişim engelli: bildirim gönderimi ve botun (05) ilk çalıştırması
   (`telegram-offset.json` düzeltmesi) gerçek ortamda doğrulanamadı; birim testleri geçiyor.
 - ⚠️ `claude-kuyrugu.py` gerçek bir Claude oturumuyla çalıştırılmadı (bayraklar CLI'da mevcut).
@@ -62,9 +63,15 @@ Telegram /is proje: … ──▶ 28 İş Kuyruğu (yerel AI maddelere böler) �
    (`openssl rand -hex 24`), isteğe bağlı `SENTRY_TOKEN` + `local-files/hata-kaynaklari.json`.
 3. 05'te **Olay/Kuyruk Workflow'una İlet (Bot)**, 27'de **Kuyruk Workflow'una İlet** düğümlerinde hedefi seçin.
 4. Canlı projeden deneme: `curl -X POST localhost:5678/webhook/olay -H 'x-webhook-anahtari: …' -H 'Content-Type: application/json' -d '{"proje":"web","mesaj":"deneme"}'`
-5. Çalıştırıcı: `python3 araclar/claude-kuyrugu.py --kok ~/projeler` (önce plan modunda deneyin).
+5. Çalıştırıcı: önce `python3 araclar/claude-kuyrugu.py --kok ~/projeler` (plan modu, dosyaya dokunmaz), sonra
+   `python3 araclar/claude-kuyrugu.py --kok ~/projeler --yaz --surekli` (kodu yazdırır, limitte bekleyip sürer).
 6. Yüzlerce kapatılmış olay birikince: `python ince-ayar/veri_hazirla.py <n8n-local>/local-files/egitim-verisi.json`
    → `egit_nvidia.py`/`egit_mac.sh` → `.env` içine `OLAY_MODEL=<model adı>`.
+
+## Token neden azalıyor?
+Büyük işi tek oturumda vermek yerine her madde kendi kısa oturumunda çalışır: bağlam her seferinde sıfırdan,
+yalnızca o madde ve önceki maddelerin birkaç satırlık özetiyle başlar. Limit dolarsa yapılan maddeler
+kaybolmaz; bot kaldığı yerden sürer. Hatalar da yerel modelde birleştirilip tek karta indirilir.
 
 ## Beklenti ayarı
 Küçük yerel model (3-8B) kod yazmada Claude'un yerini tutmaz; bu kurulumda **ayıklama, sınıflandırma,

@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""İş kuyruğundaki (workflow 28) kartları Claude Code ile tek tek çalıştırır.
+"""İş kuyruğundaki (workflow 28) işleri Claude Code ile MADDE MADDE çalıştırır.
 
-Her iş, ilgili proje klasöründe YENİ ve kısa bir `claude -p` oturumunda
-yalnızca kendi kartıyla çalışır; sonuç (özet, maliyet, tur sayısı) n8n'e
-bildirilir ve Telegram'a düşer. Uzun tek bir sohbet yerine küçük, bağımsız
-oturumlar bağlamı ve token kullanımını düşük tutar.
+Büyük bir iş tek oturumda verilince bağlam büyür ve token biter. Burada her
+madde, ilgili proje klasöründe YENİ ve kısa bir `claude -p` oturumunda yalnızca
+kendi kartıyla (o madde + önceki maddelerin kısa özetleri) çalışır. Sonuç
+(özet, maliyet, tur sayısı) n8n'e bildirilir, Telegram'a düşer ve sıradaki
+maddeye geçilir. Kullanım limiti dolarsa madde geri sıraya konur; `--surekli`
+ile çalıştırıcı bekler ve kaldığı yerden devam eder.
 
 Yalnızca Python standart kütüphanesi gerekir. Claude Code kurulu ve giriş
 yapılmış olmalı (`claude` komutu çalışmalı).
@@ -13,7 +15,7 @@ yapılmış olmalı (`claude` komutu çalışmalı).
     python3 araclar/claude-kuyrugu.py --liste
     python3 araclar/claude-kuyrugu.py --kok ~/projeler            # plan modu
     python3 araclar/claude-kuyrugu.py --kok ~/projeler --yaz      # değişiklik yapar
-    python3 araclar/claude-kuyrugu.py --projeler projeler.json --surekli 300
+    python3 araclar/claude-kuyrugu.py --kok ~/projeler --yaz --surekli   # limitte bekle, devam et
 
 projeler.json:  {"web-app": "/Users/ben/kod/web-app", "api": "D:/kod/api"}
 """
@@ -23,6 +25,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -70,6 +73,10 @@ def klasor_bul(proje: str, args) -> Optional[Path]:
     return None
 
 
+# Claude Code'un kullanım/oran limiti mesajları (sürüme göre değişebilir).
+LIMIT = re.compile(r"usage limit|limit reached|rate.?limit|hit your (usage )?limit|too many requests|quota|overloaded|\b429\b", re.I)
+
+
 def claude_calistir(kart: str, klasor: Path, args) -> dict:
     claude = shutil.which("claude")
     if not claude:
@@ -88,12 +95,15 @@ def claude_calistir(kart: str, klasor: Path, args) -> dict:
         cikti = json.loads(p.stdout)
     except ValueError:
         hata = (p.stderr or p.stdout or "").strip()[-1500:]
-        return {"basarili": False, "ozet": f"claude çıkış kodu {p.returncode}: {hata}"}
+        return {"basarili": False, "limit": bool(LIMIT.search(hata)), "ozet": f"claude çıkış kodu {p.returncode}: {hata}"}
     ozet = str(cikti.get("result") or cikti.get("subtype") or "").strip()
+    hatali = p.returncode != 0 or bool(cikti.get("is_error"))
+    if hatali and LIMIT.search(ozet + " " + (p.stderr or "")):
+        return {"basarili": False, "limit": True, "ozet": ozet[-500:]}
     if not args.yaz:
         ozet = "(plan modu — dosyalara dokunulmadı)\n" + ozet
     return {
-        "basarili": p.returncode == 0 and not cikti.get("is_error"),
+        "basarili": not hatali,
         "ozet": ozet[-4000:],
         "maliyet": cikti.get("total_cost_usd") or 0,
         "tur": cikti.get("num_turns") or 0,
@@ -116,12 +126,14 @@ def main() -> int:
     ap.add_argument("--zaman-asimi", type=int, default=45, help="Bir iş için dakika sınırı (varsayılan 45)")
     ap.add_argument("--surekli", type=int, nargs="?", const=300, default=0, metavar="SANIYE",
                     help="Kuyruk boşalınca çıkma; SANIYE'de bir (varsayılan 300) tekrar bak")
+    ap.add_argument("--limit-bekle", type=int, default=1800, metavar="SANIYE",
+                    help="--surekli ile: kullanım limiti dolunca kaç saniye beklensin (varsayılan 1800)")
     ap.add_argument("--liste", action="store_true", help="Yalnızca kuyruğu göster")
     args = ap.parse_args()
 
     if args.liste:
         for x in istek(args.n8n, args.anahtar, {"islem": "liste"}).get("isler", []):
-            print(f"#{x['id']:<4} {x['durum']:<10} {x.get('proje') or '-':<14} {x.get('baslik', '')}")
+            print(f"#{x['id']:<4} {x['durum']:<10} {x.get('ilerleme') or '':<5} {x.get('proje') or '-':<14} {x.get('baslik', '')}")
         return 0
 
     if args.yaz:
@@ -143,7 +155,14 @@ def main() -> int:
                                                  "Çalıştırıcıya --kok, --projeler ya da --varsayilan verin."}
         else:
             sonuc = claude_calistir(is_["kart"], klasor, args)
-        istek(args.n8n, args.anahtar, {"islem": "sonuc", "id": is_["id"], **sonuc})
+        istek(args.n8n, args.anahtar, {"islem": "sonuc", "id": is_["id"], "madde": is_.get("madde", 0), **sonuc})
+        if sonuc.get("limit"):
+            print("  ⏸ Kullanım limiti doldu; madde geri sıraya kondu.")
+            if not args.surekli:
+                print(f"Daha sonra yeniden çalıştırın (işlenen: {islenen}). --surekli ile kendisi bekler.")
+                return 0
+            time.sleep(args.limit_bekle)
+            continue
         son_satir = (sonuc["ozet"].strip().splitlines() or [""])[-1]
         print(("  ✓ " if sonuc["basarili"] else "  ✗ ") + son_satir[:200])
         islenen += 1

@@ -1718,36 +1718,77 @@ console.log('28 — İş kuyruğu');
   const webhook = (body, headers = {}) => ({ body, headers, query: {} });
   const plan = { baslik: 'Şifremi unuttum bağlantısı', maddeler: ['Giriş sayfasına bağlantı ekle', 'belirsiz: mail şablonu hangisi?'], kabul: ['Bağlantı görünür'] };
 
-  dene('/is proje: metin → AI maddeleri karta, kuyruğa bekliyor olarak', () => {
+  dene('/is proje: metin → AI maddeleri ayrı maddeler olarak plana girer', () => {
     const r = calis({ chat_id: '42', islem: 'is', metin: 'web-app: giriş sayfasına şifremi unuttum ekle' }, undefined,
       { ai: () => ({ message: { content: JSON.stringify(plan) } }) });
     esit(r.plan.mesajlar[1].content, 'giriş sayfasına şifremi unuttum ekle');
     const is = r.son.durum.isler[0];
     esit(is.id, 1); esit(is.proje, 'web-app'); esit(is.durum, 'bekliyor'); esit(r.son.yazilsin, true);
-    for (const p of ['# İş #1: Şifremi unuttum bağlantısı', '1. Giriş sayfasına bağlantı ekle', '## Bitti sayılır, eğer', '> giriş sayfasına']) {
-      if (!is.kart.includes(p)) throw new Error('kartta yok: ' + p + '\n' + is.kart);
-    }
-    esit(r.tg.length, 1); if (!r.tg[0].json.text.includes('📥 İş #1 kuyrukta [web-app]')) throw new Error(r.tg[0].json.text);
+    esit(is.maddeler.length, 2); esit(is.maddeler[1].no, 2); esit(is.maddeler[1].durum, 'bekliyor');
+    esit(r.tg.length, 1);
+    if (!r.tg[0].json.text.includes('📥 İş #1 [web-app]') || !r.tg[0].json.text.includes('ayrı ve kısa')) throw new Error(r.tg[0].json.text);
   });
-  dene('AI yoksa istek olduğu gibi tek madde olarak kuyruğa girer', () => {
+  dene('AI yoksa istek olduğu gibi tek madde olarak plana girer', () => {
     const r = calis({ chat_id: '42', islem: 'is', metin: 'README düzelt' });
-    esit(r.son.durum.isler[0].maddeler.join(), 'README düzelt');
+    esit(r.son.durum.isler[0].maddeler.map((m) => m.metin).join(), 'README düzelt');
     if (!r.son.mesaj.includes('ulaşılamadı')) throw new Error(r.son.mesaj);
   });
-  dene('al → en eski bekleyen iş calisiyor olur; sonuc → bitti + Telegram\'a özet', () => {
+  const planli = () => calis({ chat_id: '42', islem: 'is', metin: 'web: üç adım' }, undefined,
+    { ai: () => ({ message: { content: JSON.stringify({ baslik: 'Üç adım', maddeler: ['Birinci', 'İkinci', 'Üçüncü'], kabul: ['Testler geçer'] }) } }) }).son.durum;
+  dene('madde madde: al yalnızca 1. maddeyi verir; kartta sonraki maddeler "YAPMA" altında', () => {
+    const a = calis(webhook({ islem: 'al' }), planli());
+    const is = a.son.yanit.is;
+    esit(is.id, 1); esit(is.madde, 1); esit(is.toplam, 3);
+    if (!is.kart.includes('## Bu oturumda yapılacak TEK madde\n1. Birinci')) throw new Error(is.kart);
+    if (!is.kart.includes('## Sonraki maddeler (bu oturumda YAPMA)\n2. İkinci\n3. Üçüncü')) throw new Error(is.kart);
+    if (is.kart.includes('Önceki maddeler')) throw new Error('ilk maddede önceki olmamalı');
+    const ikinci = calis(webhook({ islem: 'al' }), a.son.durum);
+    esit(ikinci.son.yanit.is, null, 'aynı plandan iki madde aynı anda verilmemeli');
+  });
+  dene('madde bitince özet sonraki maddenin kartına girer; son madde 🏁 ve toplam maliyet', () => {
+    let d = planli();
+    let tg;
+    for (const no of [1, 2, 3]) {
+      const a = calis(webhook({ islem: 'al' }), d);
+      esit(a.son.yanit.is.madde, no);
+      if (no === 2 && !a.son.yanit.is.kart.includes('1. Birinci → login.js değişti')) throw new Error(a.son.yanit.is.kart);
+      const s = calis(webhook({ islem: 'sonuc', id: 1, madde: no, basarili: true, ozet: no === 1 ? 'login.js değişti' : 'tamam', maliyet: 0.1, tur: 3 }), a.son.durum);
+      d = s.son.durum; tg = s.tg;
+      esit(tg.length, 1); esit(tg[0].json.chat_id, '42');
+      if (!tg[0].json.text.includes('· ' + no + '/3')) throw new Error(tg[0].json.text);
+    }
+    esit(d.isler[0].durum, 'bitti'); esit(d.isler[0].maliyet, 0.3);
+    if (!tg[0].json.text.includes('🏁 İş #1 tamamlandı (3 madde, toplam 0.30 $)')) throw new Error(tg[0].json.text);
+    esit(calis(webhook({ islem: 'al' }), d).son.yanit.is, null);
+  });
+  dene('limit doldu → madde geri sıraya, aynı madde tekrar verilir', () => {
+    const a = calis(webhook({ islem: 'al' }), planli());
+    const l = calis(webhook({ islem: 'sonuc', id: 1, madde: 1, basarili: false, limit: true, ozet: 'usage limit' }), a.son.durum);
+    esit(l.son.durum.isler[0].maddeler[0].durum, 'bekliyor'); esit(l.son.durum.isler[0].durum, 'bekliyor');
+    if (!l.tg[0].json.text.includes('⏸')) throw new Error(l.tg[0].json.text);
+    esit(calis(webhook({ islem: 'al' }), l.son.durum).son.yanit.is.madde, 1);
+  });
+  dene('madde başarısız → plan durur, /isdevam aynı maddeden sürdürür', () => {
+    const a = calis(webhook({ islem: 'al' }), planli());
+    const f = calis(webhook({ islem: 'sonuc', id: 1, madde: 1, basarili: false, ozet: 'test kırıldı' }), a.son.durum);
+    esit(f.son.durum.isler[0].durum, 'durdu');
+    if (!f.tg[0].json.text.includes('/isdevam 1')) throw new Error(f.tg[0].json.text);
+    esit(calis(webhook({ islem: 'al' }), f.son.durum).son.yanit.is, null, 'durmuş plan verilmemeli');
+    const d = calis({ islem: 'devam', chat_id: '42', id: 1 }, f.son.durum);
+    esit(d.son.durum.isler[0].durum, 'bekliyor');
+    esit(calis(webhook({ islem: 'al' }), d.son.durum).son.yanit.is.madde, 1);
+  });
+  dene('al → proje süzgeci; hazır kart (ekle) tek oturumda; sonuc → bitti', () => {
     const kayit = { sonId: 2, isler: [
       { id: 1, durum: 'bekliyor', baslik: 'A', proje: 'web', kart: 'K1', chat_id: '42' },
       { id: 2, durum: 'bekliyor', baslik: 'B', proje: 'api', kart: 'K2' }] };
     const a = calis(webhook({ islem: 'al' }), kayit);
-    esit(a.son.yanit.is.id, 1); esit(a.son.durum.isler[0].durum, 'calisiyor'); esit(a.tg.length, 0, 'al bildirmez');
+    esit(a.son.yanit.is.id, 1); esit(a.son.yanit.is.kart, 'K1'); esit(a.son.durum.isler[0].durum, 'calisiyor'); esit(a.tg.length, 0, 'al bildirmez');
     const p = calis(webhook({ islem: 'al', proje: 'api' }), a.son.durum);
     esit(p.son.yanit.is.id, 2, 'proje süzgeci');
     const s = calis(webhook({ islem: 'sonuc', id: 1, basarili: true, ozet: 'tamam', maliyet: 0.123, tur: 7 }), p.son.durum);
     esit(s.son.durum.isler[0].durum, 'bitti'); esit(s.son.durum.isler[0].maliyet, 0.123);
-    esit(s.tg.length, 1); esit(s.tg[0].json.chat_id, '42');
-    if (!s.tg[0].json.text.includes('✅ İş #1 [web] bitti') || !s.tg[0].json.text.includes('0.12 $')) throw new Error(s.tg[0].json.text);
-    const bos = calis(webhook({ islem: 'al' }), s.son.durum);
-    esit(bos.son.yanit.is, null);
+    if (!s.tg[0].json.text.includes('✅ #1 [web] A') || !s.tg[0].json.text.includes('0.12 $')) throw new Error(s.tg[0].json.text);
   });
   dene('3 saattir çalışan iş tekrar verilmez, hata sayılır', () => {
     const eski = new Date(Date.now() - 4 * 3600 * 1000).toISOString();
@@ -1806,6 +1847,7 @@ console.log('05 — /olay ve /is komutları');
     esit(r.gorevYazilsin, false);
     esit(bot('/kuyruk').kuyrukIstekleri[0].islem, 'liste');
     esit(bot('/isiptal 4').kuyrukIstekleri[0].id, 4);
+    esit(bot('/isdevam 4').kuyrukIstekleri[0].islem, 'devam');
     esit(bot('/isiptal x').kuyrukIstekleri.length, 0);
     if (!bot('/is').yanitlar[0].text.includes('Kullanım: /is')) throw new Error('kullanım yok');
     const y = bot('/yardim').yanitlar[0].text;
