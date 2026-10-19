@@ -814,10 +814,13 @@ listesinden hedefini seçin:
 | *Kod Workflow'una İlet* | 19 — Kod Parçacığı Kasası |
 | *Araç Workflow'una İlet* | 20 — Geliştirici Araç Kutusu |
 | *İstek Workflow'una İlet* | 21 — Webhook Yakalayıcı |
+| *Olay Workflow'una İlet (Bot)* | 27 — Canlı Hata Analisti |
+| *Kuyruk Workflow'una İlet (Bot)* | 28 — İş Kuyruğu |
 
-Seçmediğiniz düğümün komutu çalışmaz; bot geri kalan her şeye cevap vermeye
-devam eder. Yalnızca kullanacağınız workflow'lar için yapmanız yeterli —
-hedef workflow'ların da **Active** olması gerekir.
+⚠️ n8n 2.x'te hedefi **boş** bırakılan tek bir düğüm bile botun tamamını
+durdurur ("Parameter Workflow is required"). Kullanmayacağınız düğümleri sağ
+tık → **Deactivate** ile devre dışı bırakın. Hedef workflow'ların da
+yayınlanmış (**Publish** / Active) olması gerekir.
 
 ## 14. Kişisel takip paketi (workflow 22–26)
 

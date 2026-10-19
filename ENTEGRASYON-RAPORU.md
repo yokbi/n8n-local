@@ -38,15 +38,21 @@ Telegram /is proje: … ──▶ 28 İş Kuyruğu (yerel AI maddelere böler) �
 
 ## Doğrulama durumu (dürüst)
 
-- ✅ `node testler/kod-testleri.js` → 228/228 (31'i yeni: tekrar birleştirme, eşikler, Sentry ilk tur sessizliği,
-  Alertmanager çözüldü/geri döndü, AI kapalıyken bildirim, yetkisiz istek, eğitim örneği, kuyruk al/sonuç/zaman aşımı…).
+- ✅ `node testler/kod-testleri.js` → 228/228 (32'si yeni).
 - ✅ llm: `python -m unittest discover -s tests -t .` geçti; `veri_hazirla.py` örnek `egitim-verisi.json` ile denendi.
-- ✅ Gerçek n8n'de: workflow'lar içe aktarıldı, yayınlandı, webhook'lar kaydoldu; 1. ve 2. hata bu çalıştırmada bulundu.
-- ⚠️ **Yarım kalan:** 3. düzeltmeden sonra gerçek n8n'de uçtan uca tur (olay → sahte Ollama → dosya →
-  yanıt) ve Telegram botunun ilk çalıştırması **yeniden denenmedi** (çalışma isteğiniz üzerine burada durduruldu).
-  Yalnızca birim testleriyle doğrulandı.
-- ⚠️ `claude-kuyrugu.py` gerçek bir Claude oturumuyla çalıştırılmadı (bayraklar CLI'da mevcut: `-p`,
-  `--output-format json`, `--max-turns`, `--permission-mode`).
+- ✅ **Gerçek n8n 2.35.3 + sahte Ollama ile uçtan uca** (Docker yerine npm kurulumu):
+  - yanlış anahtar → 401; yeni hata → kayıt + yerel AI analizi + Telegram denemesi;
+  - aynı hata farklı kullanıcı numarasıyla → **aynı kayıt**, sayı 2, yerel AI ikinci kez çağrılmadı;
+  - Alertmanager `alerts[]` → ayrı kayıt, seviye "kritik"; `GET /webhook/olaylar` liste ve kart doğru;
+  - `/webhook/kuyruk` `is` → maddeler; `claude-kuyrugu.py` sahte bir `claude` ile işi aldı, proje
+    klasöründe plan modunda çalıştırdı, sonuç/maliyet/tur sayısı kuyruğa işlendi (`bitti`).
+- ⚠️ Telegram'a bu ortamdan erişim engelli: bildirim gönderimi ve botun (05) ilk çalıştırması
+  (`telegram-offset.json` düzeltmesi) gerçek ortamda doğrulanamadı; birim testleri geçiyor.
+- ⚠️ `claude-kuyrugu.py` gerçek bir Claude oturumuyla çalıştırılmadı (bayraklar CLI'da mevcut).
+- ⚠️ "Deactivate edilen düğüm doğrulamayı atlar" bilgisi denenmedi.
+
+4. **Hedefi boş "Workflow'una İlet" düğümü botun tamamını durdurur** (n8n 2.x, gerçek n8n'de görüldü).
+   README ve 05'in notu düzeltildi: kullanılmayan düğümleri devre dışı bırakın.
 
 ## Sizin yapmanız gerekenler
 
@@ -66,6 +72,6 @@ Küçük yerel model (3-8B) kod yazmada Claude'un yerini tutmaz; bu kurulumda **
 yerine ~1-2 KB kart gider, her iş uzun bir sohbet yerine kendi kısa oturumunda çalışır.
 
 ## Sonraki adımlar
-- 3. düzeltmeden sonra gerçek n8n'de uçtan uca turu tamamlamak (yarım kaldı).
+- Telegram erişimi olan bir makinede botun ilk çalıştırmasını ve bildirimleri doğrulamak.
 - Diğer workflow'lardaki "dosya yok" kontrolünü de n8n 2.x davranışına uyarlamak.
 - README'ye §20 (canlı hatalar ve iş kuyruğu) bölümü; şimdilik ayrıntı workflow içi not kutularında.
