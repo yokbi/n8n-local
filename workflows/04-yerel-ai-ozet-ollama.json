@@ -43,7 +43,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "http://ollama:11434/api/generate",
+        "url": "={{ String($env.OLLAMA_URL || 'http://ollama:11434').replace(/\\/+$/, '') + '/api/generate' }}",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ model: 'qwen2.5:3b', prompt: 'Aşağıdaki metni Türkçe olarak en fazla 3 maddede özetle:\\n\\n' + $json.metin, stream: false }) }}",

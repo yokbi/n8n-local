@@ -1472,6 +1472,347 @@ console.log('26 — Haftalık rapor');
   });
 }
 
+// ═══ 27 — Canlı hata analisti ═══
+console.log('27 — Canlı hata analisti');
+{
+  const d27 = wf('27-canli-hata-analisti.json');
+  const cevir = kodu(d27, 'Webhook Olayını Çevir');
+  const esleKod = kodu(d27, 'Olayları Eşle');
+  const analizKod = kodu(d27, 'Analiz Edilecekler');
+  const isleKod = kodu(d27, 'Analizi İşle');
+  const komutKod = kodu(d27, 'Olay Komutunu İşle');
+  const apiKod = kodu(d27, 'API Yanıtını Hazırla');
+  const sentryKod = kodu(d27, "Sentry'yi Olaya Çevir");
+
+  const gelen = (body, env = {}, headers = {}) =>
+    calistir(cevir, { girdi: [{ body, headers, query: {} }], env })[0].json;
+  // Webhook → Eşle → (AI) → İşle zincirini tek çağrıda çalıştırır.
+  const tur = (girdi, kayit, { ai = null, env = {} } = {}) => {
+    const okuma = kayit === undefined
+      ? { 'Olayları Oku': [{ error: { message: 'ENOENT: no such file' } }], 'Olayları Çıkar': [{ error: { message: 'ENOENT' } }] }
+      : { 'Olayları Oku': [{}], 'Olayları Çıkar': [{ data: kayit }] };
+    const es = calistir(esleKod, { dugumler: { 'Gelenleri Topla': [girdi], ...okuma }, girdi: [okuma['Olayları Çıkar'][0]], env })[0].json;
+    const istekler = calistir(analizKod, { girdi: [es], env }).map((x) => x.json);
+    const yanitlar = istekler[0].bos ? [istekler[0]] : istekler.map((x) => (ai ? ai(x) : { error: { message: 'connect ECONNREFUSED' } }));
+    const son = calistir(isleKod, { dugumler: { 'Olayları Eşle': [es], 'Analiz Edilecekler': istekler }, girdi: yanitlar, env })[0].json;
+    return { es, istekler, son };
+  };
+  const aiCevap = (o) => () => ({ message: { content: JSON.stringify(o) } });
+  const yigin = 'TypeError: Cannot read properties of undefined (reading \'id\')\n' +
+    '    at getUser (/app/src/api/user.js:42:17)\n' +
+    '    at Layer.handle (/app/node_modules/express/lib/router/layer.js:95:5)\n' +
+    '    at next (node:internal/process/task_queues:95:5)';
+
+  dene('kendi biçimimiz: alanlar okunur, kütüphane satırları ayıklanır', () => {
+    const g = gelen({ proje: 'web', ortam: 'prod', mesaj: 'TypeError: x', yigin });
+    esit(g.olaylar.length, 1); esit(g.olaylar[0].proje, 'web');
+    const { es } = tur(g);
+    const o = es.durum.olaylar[0];
+    esit(o.id, 1); esit(o.seviye, 'hata');
+    if (o.yigin.includes('node_modules') || o.yigin.includes('node:internal')) throw new Error('gürültü kalmış: ' + o.yigin);
+    if (!o.yigin.includes('user.js:42')) throw new Error('uygulama satırı yok');
+    esit(es.bildirimler.length, 1); esit(es.bildirimler[0].tur, 'yeni');
+    esit(es.analizler.join(), '1'); esit(es.yazilsin, true);
+  });
+  dene('İngilizce alanlar, error nesnesi ve dizi gövde', () => {
+    const g = gelen([{ project: 'api', level: 'fatal', error: { name: 'DbError', message: 'conn lost', stack: 'DbError: conn lost\n  at q (/srv/db.py:3)' } }, { message: '' }]);
+    esit(g.olaylar.length, 1, 'boş kayıt atılmalı');
+    esit(g.olaylar[0].baslik, 'DbError'); esit(g.olaylar[0].mesaj, 'conn lost');
+    const { es } = tur(g);
+    esit(es.durum.olaylar[0].seviye, 'kritik');
+  });
+  dene('aynı hata farklı sayılarla → tek kayıt, sayaç artar, ikinci bildirim yok', () => {
+    const ilk = tur(gelen({ proje: 'web', mesaj: 'User 12 not found', yigin: 'E\n  at f (/a.js:1:2)' }));
+    const ikinci = tur(gelen({ proje: 'web', mesaj: 'User 98 not found', yigin: 'E\n  at f (/a.js:7:9)' }), ilk.son.durum);
+    esit(ikinci.es.durum.olaylar.length, 1); esit(ikinci.es.durum.olaylar[0].sayi, 2);
+    esit(ikinci.es.bildirimler.length, 0); esit(ikinci.son.gonderilecek, false);
+  });
+  dene('10. tekrarda 📈 bir kez, 11.de sessiz', () => {
+    let k = tur(gelen({ proje: 'web', mesaj: 'boom' })).son.durum;
+    let son;
+    for (let i = 2; i <= 11; i++) {
+      son = tur(gelen({ proje: 'web', mesaj: 'boom' }), k);
+      k = son.son.durum;
+      if (i === 10) { esit(son.es.bildirimler.length, 1, '10'); esit(son.es.bildirimler[0].tur, 'artis'); }
+      if (i === 11) esit(son.es.bildirimler.length, 0, '11');
+    }
+  });
+  dene('yerel AI analizi bildirime ve olaya işlenir, istem saklanır', () => {
+    const r = tur(gelen({ proje: 'web', mesaj: 'TypeError: x', yigin }), undefined,
+      { ai: aiCevap({ ciddiyet: 'yuksek', ozet: 'Kullanıcı yokken id okunuyor', neden: 'null kontrolü yok', oneri: 'user.js:42' }) });
+    esit(r.istekler[0].mesajlar[0].role, 'system');
+    const o = r.son.durum.olaylar[0];
+    esit(o.analiz.ciddiyet, 'yüksek'); esit(o.analizBekliyor, false);
+    if (!Array.isArray(o.istem) || o.istem.length !== 2) throw new Error('istem saklanmadı');
+    const t = r.son.text;
+    if (!t.includes('🚨 Yeni hata · web · #1')) throw new Error(t);
+    if (!t.includes('🤖 [yüksek] Kullanıcı yokken id okunuyor')) throw new Error(t);
+    if (!t.includes('📍') || !t.includes('/olaykapat 1')) throw new Error(t);
+  });
+  dene('Ollama kapalı → bildirim yine gider, ikinci denemeden sonra kuyruktan çıkar', () => {
+    const r1 = tur(gelen({ proje: 'web', mesaj: 'boom' }));
+    esit(r1.son.gonderilecek, true);
+    if (!r1.son.text.includes('Analiz sırada') || !r1.son.text.includes('ulaşılamadı')) throw new Error(r1.son.text);
+    esit(r1.son.durum.olaylar[0].analizBekliyor, true);
+    const r2 = tur({ webhooktan: false, olaylar: [] }, r1.son.durum);
+    esit(r2.es.analizler.join(), '1', 'ikinci deneme');
+    esit(r2.son.durum.olaylar[0].analizBekliyor, false);
+    esit(r2.son.gonderilecek, false, 'ikinci denemede tekrar bildirim');
+  });
+  dene('AI\'nın bozuk JSON\'u analiz sayılmaz', () => {
+    const r = tur(gelen({ proje: 'web', mesaj: 'boom' }), undefined, { ai: () => ({ message: { content: 'üzgünüm' } }) });
+    esit(r.son.durum.olaylar[0].analiz, null);
+  });
+  dene('OLAY_AI=0 → analiz yok, bildirim var', () => {
+    const r = tur(gelen({ proje: 'web', mesaj: 'boom' }), undefined, { env: { OLAY_AI: '0' } });
+    esit(r.istekler[0].bos, true); esit(r.son.gonderilecek, true);
+    esit(r.son.durum.olaylar[0].analizBekliyor, false);
+  });
+  dene('WEBHOOK_ANAHTARI yanlış → 401, dosyaya yazılmaz', () => {
+    const g = gelen({ mesaj: 'x' }, { WEBHOOK_ANAHTARI: 'gizli' }, { 'x-webhook-anahtari': 'yanlis' });
+    esit(g.yetkisiz, true);
+    const { es } = tur(g, { olaylar: [] }, { env: { WEBHOOK_ANAHTARI: 'gizli' } });
+    esit(es.yanitKodu, 401); esit(es.yazilsin, false);
+    esit(gelen({ mesaj: 'x' }, { WEBHOOK_ANAHTARI: 'gizli' }, { 'x-webhook-anahtari': 'gizli' }).yetkisiz, false);
+  });
+  dene('n8n 2.x: dosya yok (boş okuma + "binary yok") → boş listeyle devam', () => {
+    const es = calistir(esleKod, { dugumler: { 'Gelenleri Topla': [gelen({ proje: 'web', mesaj: 'x' })], 'Olayları Oku': [{}],
+      'Olayları Çıkar': [{ error: "This operation expects the node's input data to contain a binary file 'data', but none was found [item 0]" }] }, girdi: [{}] })[0].json;
+    esit(es.durum.olaylar.length, 1); esit(es.yazilsin, true);
+  });
+  dene('olaylar.json bozuk → durur (üzerine yazmaz)', () => {
+    let atti = false;
+    try {
+      calistir(esleKod, { dugumler: { 'Gelenleri Topla': [gelen({ mesaj: 'x' })], 'Olayları Oku': [{}],
+        'Olayları Çıkar': [{ error: { message: 'Unexpected token' } }] }, girdi: [{}] });
+    } catch (e) { atti = /olaylar\.json okunamadı/.test(e.message); }
+    if (!atti) throw new Error('durmadı');
+  });
+  dene('Alertmanager: firing → yeni, resolved → ✅ kapalı, tekrar firing → 🔁', () => {
+    const uyari = (status) => ({ receiver: 'n8n', alerts: [{ status, fingerprint: 'abc', labels: { alertname: 'HighLatency', severity: 'critical', job: 'api' }, annotations: { summary: 'p99 > 2s' } }] });
+    const a = tur(gelen(uyari('firing')));
+    esit(a.es.durum.olaylar[0].iz, 'alert:abc'); esit(a.es.durum.olaylar[0].seviye, 'kritik');
+    const b = tur(gelen(uyari('resolved')), a.son.durum);
+    esit(b.es.durum.olaylar[0].durum, 'kapali'); esit(b.es.bildirimler[0].tur, 'cozuldu');
+    if (!b.son.text.includes('✅ Çözüldü')) throw new Error(b.son.text);
+    const c = tur(gelen(uyari('firing')), b.son.durum);
+    esit(c.es.durum.olaylar[0].durum, 'acik'); esit(c.es.bildirimler[0].tur, 'geri');
+  });
+  dene('Sentry webhook (issue ve eski eklenti) tanınır', () => {
+    const i = gelen({ action: 'created', data: { issue: { id: '77', title: 'ZeroDivisionError', level: 'error', project: { slug: 'odeme' }, metadata: { type: 'ZeroDivisionError', value: 'division by zero' }, culprit: 'hesapla in fiyat.py', web_url: 'https://sentry.io/i/77' } } });
+    esit(i.olaylar[0].iz, 'sentry:77'); esit(i.olaylar[0].proje, 'odeme');
+    const e = gelen({ id: '88', project_slug: 'web', url: 'https://s/88', event: { level: 'error', title: 'KeyError', exception: { values: [{ type: 'KeyError', value: "'x'", stacktrace: { frames: [
+      { filename: 'django/core.py', function: 'run', lineno: 1, in_app: false }, { filename: 'app/views.py', function: 'liste', lineno: 12, in_app: true }] } }] } } });
+    esit(e.olaylar[0].iz, 'sentry:88');
+    if (!e.olaylar[0].yigin.includes('liste (app/views.py:12)') || e.olaylar[0].yigin.includes('django')) throw new Error(e.olaylar[0].yigin);
+  });
+  dene('Sentry yoklaması: ilk tur sessiz, sonra yalnızca yeni/artan sorun bildirilir', () => {
+    const kaynak = [{ ad: 'web', org: 'o', proje: 'web', adres: 'https://sentry.io', sorgu: 'q' }];
+    const sorun = (id, count) => ({ id, title: 'Err ' + id, level: 'error', count: String(count), permalink: 'https://s/' + id, metadata: {} });
+    const yokla = (body) => calistir(sentryKod, { dugumler: { 'Sentry Kaynaklarını Listele': kaynak }, girdi: [{ statusCode: 200, body }] })[0].json;
+    const t1 = tur(yokla([sorun('1', 50), sorun('2', 3)]));
+    esit(t1.es.durum.olaylar.length, 2); esit(t1.es.bildirimler.length, 0, 'ilk tur');
+    esit(t1.es.durum.tanisilanKaynaklar.join(), 'sentry:web');
+    const t2 = tur(yokla([sorun('1', 50), sorun('2', 3), sorun('3', 1)]), t1.son.durum);
+    esit(t2.es.bildirimler.map((b) => b.tur + b.id).join(), 'yeni3');
+    esit(t2.es.durum.olaylar.find((o) => o.id === 1).sayi, 50, 'değişmeyen sorun');
+    const t3 = tur(yokla([sorun('1', 120)]), t2.son.durum);
+    esit(t3.es.bildirimler.map((b) => b.tur + b.id).join(), 'artis1');
+  });
+  dene('Sentry kaynağı 401 → bir kez uyarı, düzelince bir kez haber', () => {
+    const kaynak = [{ ad: 'web', org: 'o', proje: 'web', adres: 'https://sentry.io', sorgu: 'q' }];
+    const yokla = (r) => calistir(sentryKod, { dugumler: { 'Sentry Kaynaklarını Listele': kaynak }, girdi: [r] })[0].json;
+    const a = tur(yokla({ statusCode: 401, body: { detail: 'x' } }));
+    esit(a.es.bildirimler[0].tur, 'kaynakHatasi');
+    if (!a.son.text.includes('SENTRY_TOKEN')) throw new Error(a.son.text);
+    const b = tur(yokla({ statusCode: 401, body: {} }), a.son.durum);
+    esit(b.es.bildirimler.length, 0, 'tekrar uyarı');
+    const c = tur(yokla({ statusCode: 200, body: [] }), b.son.durum);
+    esit(c.es.bildirimler[0].tur, 'kaynakDuzeldi');
+  });
+
+  // Komutlar
+  const komut = (metin, kayit, egitim) => calistir(komutKod, { dugumler: {
+    "Workflow 05'ten Çağrı (Olay)": [{ chat_id: 42, metin }],
+    'Olayları Oku (Komut)': [{}], 'Olayları Çıkar (Komut)': [{ data: kayit }],
+    'Eğitimi Oku': [egitim ? {} : { error: { message: 'ENOENT' } }], 'Eğitimi Çıkar': [egitim ? { data: egitim } : { error: { message: 'ENOENT' } }],
+  }, girdi: [egitim ? { data: egitim } : {}] })[0].json;
+  const analizli = tur(gelen({ proje: 'web', ortam: 'prod', mesaj: 'TypeError: x', yigin }), undefined,
+    { ai: aiCevap({ ciddiyet: 'kritik', ozet: 'id okunuyor', neden: 'null', oneri: 'kontrol ekle' }) }).son.durum;
+
+  dene('/olaylar listeler, /olay 1 kartı verir (yığın + ön analiz + istenen)', () => {
+    const l = komut('', analizli);
+    if (!l.mesajlar[0].includes('#1 web')) throw new Error(l.mesajlar[0]);
+    const k = komut('1', analizli).mesajlar[0];
+    for (const parca of ['# Canlı hata #1', 'user.js:42', 'ön analizi (doğrulanmadı)', '## İstenen']) {
+      if (!k.includes(parca)) throw new Error('kartta yok: ' + parca);
+    }
+    if (k.length > 3000) throw new Error('kart çok uzun: ' + k.length);
+  });
+  dene('API kartı Telegram kartıyla aynı', () => {
+    const a = calistir(apiKod, { dugumler: { 'Olaylar (Webhook GET)': [{ query: { id: '1' }, headers: {} }],
+      'Olayları Oku (API)': [{}], 'Olayları Çıkar (API)': [{ data: analizli }] }, girdi: [{ data: analizli }] })[0].json;
+    esit(a.kod, 200); esit(a.yanit.kart, komut('1', analizli).mesajlar[0]);
+    const l = calistir(apiKod, { dugumler: { 'Olaylar (Webhook GET)': [{ query: {}, headers: {} }],
+      'Olayları Oku (API)': [{}], 'Olayları Çıkar (API)': [{ data: analizli }] }, girdi: [{ data: analizli }] })[0].json;
+    esit(l.yanit.olaylar.length, 1);
+  });
+  dene('/olaykapat notla → kapalı + eğitim örneği (veri_hazirla biçimi)', () => {
+    const r = komut('kapat 1 neden: oturum süresi dolmuş; çözüm: yenileme eklendi', analizli, { ornekler: [] });
+    esit(r.durum.olaylar[0].durum, 'kapali'); esit(r.yazilsin, true); esit(r.egitimYazilsin, true);
+    const ornek = r.egitim.ornekler[0];
+    esit(ornek.messages.length, 3); esit(ornek.messages[2].role, 'assistant');
+    const a = JSON.parse(ornek.messages[2].content);
+    esit(a.neden, 'oturum süresi dolmuş'); esit(a.oneri, 'yenileme eklendi'); esit(a.ciddiyet, 'kritik');
+    if (!r.mesajlar[0].includes('🎓')) throw new Error(r.mesajlar[0]);
+  });
+  dene('/olaykapat notsuz → eğitim verisi yazılmaz, ipucu verilir', () => {
+    const r = komut('kapat 1', analizli);
+    esit(r.egitimYazilsin, false);
+    if (!r.mesajlar[0].includes('neden: …')) throw new Error(r.mesajlar[0]);
+  });
+  dene('/olaysessiz → sessiz olay sayılır ama bildirilmez', () => {
+    const r = komut('sessiz 1', analizli);
+    esit(r.durum.olaylar[0].durum, 'sessiz');
+    const t = tur(gelen({ proje: 'web', ortam: 'prod', mesaj: 'TypeError: x', yigin }), r.durum);
+    esit(t.es.durum.olaylar[0].sayi, 2); esit(t.es.bildirimler.length, 0);
+  });
+  dene('/olaykuyruk → workflow 28\'e kart gider; olmayan numara uyarı', () => {
+    const r = komut('kuyruk 1', analizli);
+    esit(r.kuyruga.islem, 'ekle'); esit(r.kuyruga.proje, 'web'); esit(r.kuyruga.kaynak, 'olay#1');
+    if (!r.kuyruga.kart.includes('# Canlı hata #1')) throw new Error('kart yok');
+    if (!komut('kapat 9', analizli).mesajlar[0].includes('#9 numaralı olay yok')) throw new Error('uyarı yok');
+  });
+  dene('eğitim dosyası bozuk → durur', () => {
+    let atti = false;
+    try {
+      calistir(komutKod, { dugumler: { "Workflow 05'ten Çağrı (Olay)": [{ chat_id: 1, metin: 'kapat 1 x' }],
+        'Olayları Oku (Komut)': [{}], 'Olayları Çıkar (Komut)': [{ data: analizli }],
+        'Eğitimi Oku': [{}], 'Eğitimi Çıkar': [{ error: { message: 'Unexpected token' } }] }, girdi: [{}] });
+    } catch (e) { atti = /egitim-verisi\.json okunamadı/.test(e.message); }
+    if (!atti) throw new Error('durmadı');
+  });
+}
+
+// ═══ 28 — İş kuyruğu ═══
+console.log('28 — İş kuyruğu');
+{
+  const d28 = wf('28-is-kuyrugu.json');
+  const alKod = kodu(d28, 'İsteği Al (Kuyruk)');
+  const yapKod = kodu(d28, 'İşlemi Yap');
+  const planKod = kodu(d28, 'Planlanacak mı?');
+  const isleKod = kodu(d28, 'Planı İşle');
+  const tgKod = kodu(d28, "Telegram'a mı? (Kuyruk)");
+  const calis = (giris, kayit, { ai = null, env = {} } = {}) => {
+    const ist = calistir(alKod, { girdi: [giris], env })[0].json;
+    const okuma = kayit === undefined
+      ? { 'Kuyruğu Oku': [{ error: { message: 'ENOENT' } }], 'Kuyruğu Çıkar': [{ error: { message: 'ENOENT' } }] }
+      : { 'Kuyruğu Oku': [{}], 'Kuyruğu Çıkar': [{ data: kayit }] };
+    const yap = calistir(yapKod, { dugumler: { 'İsteği Al (Kuyruk)': [ist], ...okuma }, girdi: [okuma['Kuyruğu Çıkar'][0]], env })[0].json;
+    const plan = calistir(planKod, { girdi: [yap], env })[0].json;
+    const yanit = plan.bos ? plan : (ai ? ai(plan) : { error: { message: 'ECONNREFUSED' } });
+    const son = calistir(isleKod, { dugumler: { 'İşlemi Yap': [yap] }, girdi: [yanit], env })[0].json;
+    const tg = calistir(tgKod, { girdi: [son], env: { TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '42', ...env } });
+    return { ist, yap, plan, son, tg };
+  };
+  const webhook = (body, headers = {}) => ({ body, headers, query: {} });
+  const plan = { baslik: 'Şifremi unuttum bağlantısı', maddeler: ['Giriş sayfasına bağlantı ekle', 'belirsiz: mail şablonu hangisi?'], kabul: ['Bağlantı görünür'] };
+
+  dene('/is proje: metin → AI maddeleri karta, kuyruğa bekliyor olarak', () => {
+    const r = calis({ chat_id: '42', islem: 'is', metin: 'web-app: giriş sayfasına şifremi unuttum ekle' }, undefined,
+      { ai: () => ({ message: { content: JSON.stringify(plan) } }) });
+    esit(r.plan.mesajlar[1].content, 'giriş sayfasına şifremi unuttum ekle');
+    const is = r.son.durum.isler[0];
+    esit(is.id, 1); esit(is.proje, 'web-app'); esit(is.durum, 'bekliyor'); esit(r.son.yazilsin, true);
+    for (const p of ['# İş #1: Şifremi unuttum bağlantısı', '1. Giriş sayfasına bağlantı ekle', '## Bitti sayılır, eğer', '> giriş sayfasına']) {
+      if (!is.kart.includes(p)) throw new Error('kartta yok: ' + p + '\n' + is.kart);
+    }
+    esit(r.tg.length, 1); if (!r.tg[0].json.text.includes('📥 İş #1 kuyrukta [web-app]')) throw new Error(r.tg[0].json.text);
+  });
+  dene('AI yoksa istek olduğu gibi tek madde olarak kuyruğa girer', () => {
+    const r = calis({ chat_id: '42', islem: 'is', metin: 'README düzelt' });
+    esit(r.son.durum.isler[0].maddeler.join(), 'README düzelt');
+    if (!r.son.mesaj.includes('ulaşılamadı')) throw new Error(r.son.mesaj);
+  });
+  dene('al → en eski bekleyen iş calisiyor olur; sonuc → bitti + Telegram\'a özet', () => {
+    const kayit = { sonId: 2, isler: [
+      { id: 1, durum: 'bekliyor', baslik: 'A', proje: 'web', kart: 'K1', chat_id: '42' },
+      { id: 2, durum: 'bekliyor', baslik: 'B', proje: 'api', kart: 'K2' }] };
+    const a = calis(webhook({ islem: 'al' }), kayit);
+    esit(a.son.yanit.is.id, 1); esit(a.son.durum.isler[0].durum, 'calisiyor'); esit(a.tg.length, 0, 'al bildirmez');
+    const p = calis(webhook({ islem: 'al', proje: 'api' }), a.son.durum);
+    esit(p.son.yanit.is.id, 2, 'proje süzgeci');
+    const s = calis(webhook({ islem: 'sonuc', id: 1, basarili: true, ozet: 'tamam', maliyet: 0.123, tur: 7 }), p.son.durum);
+    esit(s.son.durum.isler[0].durum, 'bitti'); esit(s.son.durum.isler[0].maliyet, 0.123);
+    esit(s.tg.length, 1); esit(s.tg[0].json.chat_id, '42');
+    if (!s.tg[0].json.text.includes('✅ İş #1 [web] bitti') || !s.tg[0].json.text.includes('0.12 $')) throw new Error(s.tg[0].json.text);
+    const bos = calis(webhook({ islem: 'al' }), s.son.durum);
+    esit(bos.son.yanit.is, null);
+  });
+  dene('3 saattir çalışan iş tekrar verilmez, hata sayılır', () => {
+    const eski = new Date(Date.now() - 4 * 3600 * 1000).toISOString();
+    const r = calis(webhook({ islem: 'al' }), { isler: [{ id: 1, durum: 'calisiyor', baslama: eski, baslik: 'A', kart: 'K' }] });
+    esit(r.son.durum.isler[0].durum, 'hata'); esit(r.son.yanit.is, null);
+  });
+  dene('ekle (workflow 27) ve iptal; çalışan iş iptal edilemez', () => {
+    const e = calis({ islem: 'ekle', chat_id: '42', baslik: 'Hata #3', proje: 'web', kart: '# Canlı hata #3', kaynak: 'olay#3' });
+    esit(e.son.durum.isler[0].kaynak, 'olay#3'); if (!e.tg[0].json.text.includes('📥 Kuyruğa eklendi: #1')) throw new Error(e.tg[0].json.text);
+    const i = calis({ islem: 'iptal', chat_id: '42', id: 1 }, e.son.durum);
+    esit(i.son.durum.isler[0].durum, 'iptal');
+    const c = calis({ islem: 'iptal', chat_id: '42', id: 1 }, { isler: [{ id: 1, durum: 'calisiyor' }] });
+    esit(c.son.yazilsin, false);
+  });
+  dene('WEBHOOK_ANAHTARI: yanlış anahtar 401, Telegram komutu anahtarsız geçer', () => {
+    const env = { WEBHOOK_ANAHTARI: 'k' };
+    const w = calis(webhook({ islem: 'al' }, { 'x-webhook-anahtari': 'x' }), { isler: [{ id: 1, durum: 'bekliyor', kart: 'K' }] }, { env });
+    esit(w.son.yanitKodu, 401); esit(w.son.yazilsin, false);
+    const t = calis({ islem: 'liste', chat_id: '42' }, { isler: [] }, { env });
+    esit(t.son.yanitKodu, 200);
+  });
+  dene('is-kuyrugu.json bozuk → durur', () => {
+    let atti = false;
+    try {
+      calistir(yapKod, { dugumler: { 'İsteği Al (Kuyruk)': [{ islem: 'liste' }], 'Kuyruğu Oku': [{}],
+        'Kuyruğu Çıkar': [{ error: { message: 'Unexpected token' } }] }, girdi: [{}] });
+    } catch (e) { atti = /is-kuyrugu\.json okunamadı/.test(e.message); }
+    if (!atti) throw new Error('durmadı');
+  });
+}
+
+// ═══ 05 — canlı hata ve iş kuyruğu komutları ═══
+console.log('05 — /olay ve /is komutları');
+{
+  const kod = kodu(wf('05-telegram-botu.json'), 'Komutları İşle');
+  const bos = [{}];
+  const bot = (metin) => calistir(kod, { dugumler: {
+    'Yeni Mesajları Getir': [{ ok: true, result: [{ update_id: 7, message: { chat: { id: 42 }, text: metin } }] }],
+    'Görev Dosyasını Oku (Bot)': bos, 'Görevleri Çıkar (Bot)': [{ data: { gorevler: [] } }],
+    'Harcamaları Oku (Bot)': bos, 'Harcamaları Çıkar (Bot)': [{ data: { harcamalar: [] } }],
+    'Notları Oku (Bot)': bos, 'Notları Çıkar (Bot)': [{ data: { notlar: [] } }],
+    'Fiyat Listesini Oku (Bot)': bos, 'Fiyatları Çıkar (Bot)': [{ data: { urunler: [] } }],
+    'Offset Dosyasını Oku': bos, 'Offseti Çıkar': [{ data: { offset: 0 } }],
+  }, girdi: [{}], env: {} })[0].json;
+  dene('/olaylar, /olay 7, /olaykapat 7 not → workflow 27', () => {
+    esit(bot('/olaylar').olayIstekleri[0].metin, '');
+    esit(bot('/olay 7').olayIstekleri[0].metin, '7');
+    esit(bot('/olaykapat 7 neden: x').olayIstekleri[0].metin, 'kapat 7 neden: x');
+    esit(bot('/olayaç 3').olayIstekleri[0].metin, 'ac 3');
+    const r = bot('/olaykuyruk');
+    esit(r.olayIstekleri.length, 0); if (!r.yanitlar[0].text.includes('Kullanım: /olaykuyruk')) throw new Error(r.yanitlar[0].text);
+  });
+  dene('/is çok satırlı metin, /kuyruk, /isiptal → workflow 28; görev eklenmez', () => {
+    const r = bot('/is web: şunu yap\nve bunu');
+    esit(r.kuyrukIstekleri[0].islem, 'is'); esit(r.kuyrukIstekleri[0].metin, 'web: şunu yap\nve bunu');
+    esit(r.gorevYazilsin, false);
+    esit(bot('/kuyruk').kuyrukIstekleri[0].islem, 'liste');
+    esit(bot('/isiptal 4').kuyrukIstekleri[0].id, 4);
+    esit(bot('/isiptal x').kuyrukIstekleri.length, 0);
+    if (!bot('/is').yanitlar[0].text.includes('Kullanım: /is')) throw new Error('kullanım yok');
+    const y = bot('/yardim').yanitlar[0].text;
+    if (!y.includes('/olaylar') || !y.includes('/kuyruk')) throw new Error('yardımda yok');
+  });
+}
+
 // ═══ Yapı — tüm workflow dosyaları ═══
 // Code düğümü dışındaki hataları yakalar: bozuk konum, dosya yolu yerine sayı
 // yazılmış okuma düğümü (ifade "=" ile başlarsa serbest), var olmayan düğüme giden bağlantı, tekrarlanan ad.

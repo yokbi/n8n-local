@@ -1,0 +1,1265 @@
+{
+  "name": "27 — Canlı Hata Analisti (Yerel AI)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🚨 Canlı hata analisti — projelerinizdeki hataları yerel AI ile ayıklar\n\nCanlı projelerinizden (Sentry, Alertmanager/Grafana ya da kendi kodunuz)\ngelen hataları toplar, **aynı hatayı tek kayıtta birleştirir** ve yeni\nolanları yerel modelle (Ollama) ön analizden geçirip Telegram'a yollar.\n\n| Ne zaman bildirir | Mesaj |\n|---|---|\n| İlk kez görülen hata | 🚨 + yerel AI analizi |\n| Kapattığınız hata geri gelirse | 🔁 |\n| Sayı 10 / 100 / 1000'i geçerse | 📈 |\n| Alertmanager/Sentry \"çözüldü\" derse | ✅ |\n\nAynı hata 500 kez gelse de **bir** bildirim gelir.\n\n### Hata nasıl gelir?\n**1) Webhook (her dil):**\n```bash\ncurl -X POST http://localhost:5678/webhook/olay \\\n  -H 'Content-Type: application/json' \\\n  -H 'x-webhook-anahtari: <WEBHOOK_ANAHTARI>' \\\n  -d '{\"proje\":\"web-app\",\"ortam\":\"production\",\n       \"mesaj\":\"TypeError: x is undefined\",\"yigin\":\"...\"}'\n```\nSentry webhook'u ve Alertmanager `alerts[]` biçimi de doğrudan tanınır.\n\n**2) Sentry yoklaması:** `local-files/hata-kaynaklari.json` +\n`.env` içinde `SENTRY_TOKEN`. 10 dakikada bir açık sorunlar çekilir;\nbir projenin **ilk yoklaması sessizdir** (eski sorunlar yağmasın).",
+        "width": 540,
+        "height": 760
+      },
+      "id": "033f9bfd-9cec-50a6-a988-1e4ef14eeb00",
+      "name": "Not 27a",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ⚙️ Kurulum ve Telegram komutları\n\n1. `.env`: `OLLAMA_URL` (yerelai ile kurduysanız\n   `http://host.docker.internal:11434`) ve bir `WEBHOOK_ANAHTARI`.\n2. Bu workflow'u **Active** yapın.\n3. Workflow 05'te **Olay Workflow'una İlet** düğümünde bu workflow'u,\n   bu workflow'da **Kuyruk Workflow'una İlet** düğümünde 28'i seçin.\n\n| Komut | Ne yapar |\n|---|---|\n| `/olaylar` | açık olaylar |\n| `/olay 7` | Claude için kısa görev kartı |\n| `/olaykapat 7 neden: …; çözüm: …` | kapatır ve **eğitim verisine** ekler |\n| `/olaysessiz 7` · `/olayac 7` | sustur / yeniden aç |\n| `/olaykuyruk 7` | kartı iş kuyruğuna (28) koyar |\n\n**Kendi modelinizi eğitmek:** kapattığınız her olay\n`local-files/egitim-verisi.json` dosyasına bir örnek ekler. Yüzlerce\nörnek birikince `llm/ince-ayar/` ile eğitip `.env` içinde\n`OLAY_MODEL=` olarak verin.\n\n**Yerel AI kapalıysa** bildirim yine gelir (analizsiz). Analizi tamamen\nkapatmak için `OLAY_AI=0`.",
+        "width": 540,
+        "height": 620
+      },
+      "id": "63c4592f-64e6-5945-a57c-e661ad70d009",
+      "name": "Not 27b",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "olay",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "13f57eef-f4d0-5c3a-910c-dd1a261e3073",
+      "name": "Hata Geldi (Webhook)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -60,
+        0
+      ],
+      "webhookId": "186b92a5-05dc-57bd-9736-ecf7e69bc137"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Canlı projeden gelen hata bildirimini ortak biçime çevirir.\n// Tanınan biçimler:\n//  • kendi biçimimiz: {\"proje\", \"mesaj\", \"yigin\", \"seviye\", \"ortam\", \"link\"}\n//    (İngilizce adlar da olur: project, message, stack, level, environment, url)\n//    — tek kayıt, dizi ya da {\"olaylar\": [...]} olarak\n//  • Sentry webhook'u (Internal Integration \"issue\"/\"event_alert\" ve eski Webhooks eklentisi)\n//  • Prometheus Alertmanager ve Grafana uyarıları ({\"alerts\": [...]})\n// Gürültü ayıklama, parmak izi ve tekrar sayma bir sonraki adımda (Olayları Eşle) yapılır.\nconst j = $input.first().json || {};\nconst govde = j.body;\nconst basliklar = j.headers || {};\nconst sorgu = j.query || {};\n\n// WEBHOOK_ANAHTARI doluysa yalnızca anahtarı bilen gönderebilir.\nconst anahtar = String($env.WEBHOOK_ANAHTARI || '').trim();\nif (anahtar) {\n  const gelen = String(basliklar['x-webhook-anahtari'] || sorgu.anahtar || '').trim();\n  if (gelen !== anahtar) return [{ json: { webhooktan: true, yetkisiz: true, olaylar: [] } }];\n}\n\nconst yazi = (v) => (typeof v === 'string' ? v : (v == null ? '' : JSON.stringify(v)));\n\n// Sentry olayındaki yığından uygulama karelerini seçer (en yeni çağrı en üstte).\nconst sentryOlay = (ev, ek) => {\n  const istisnalar = (ev.exception && ev.exception.values) || [];\n  const son = istisnalar[istisnalar.length - 1] || {};\n  const kareler = ((son.stacktrace && son.stacktrace.frames) || []).slice().reverse();\n  const uygulama = kareler.filter((f) => f && f.in_app);\n  const satirlar = (uygulama.length ? uygulama : kareler).slice(0, 10).map((f) =>\n    '  at ' + (f.function || '?') + ' (' + (f.filename || f.abs_path || f.module || '?') + ':' + (f.lineno || '?') + ')');\n  const tip = son.type ? son.type + ': ' + (son.value || '') : '';\n  return {\n    iz: ek.iz || (ev.issue_id ? 'sentry:' + ev.issue_id : ''),\n    proje: ek.proje || 'sentry',\n    ortam: ev.environment || '',\n    seviye: ev.level || 'error',\n    baslik: ev.title || tip || ev.message || ev.culprit || '',\n    mesaj: son.value || ev.message || '',\n    yigin: [tip].concat(satirlar).filter(Boolean).join('\\n'),\n    link: ev.web_url || ek.link || '',\n    kaynak: 'sentry',\n    durum: '',\n  };\n};\n\nconst genel = (g) => {\n  if (!g || typeof g !== 'object') return { mesaj: yazi(g), kaynak: 'webhook' };\n  const hata = g.error && typeof g.error === 'object' ? g.error : null;\n  return {\n    iz: yazi(g.iz || g.fingerprint || ''),\n    proje: yazi(g.proje || g.project || g.servis || g.service || g.app || ''),\n    ortam: yazi(g.ortam || g.environment || g.env || ''),\n    seviye: yazi(g.seviye || g.level || g.severity || ''),\n    baslik: yazi(g.baslik || g.title || (hata && hata.name) || ''),\n    mesaj: yazi(g.mesaj || g.message || g.hata || (hata ? hata.message : g.error) || ''),\n    yigin: yazi(g.yigin || g.stack || g.stacktrace || (hata && hata.stack) || ''),\n    link: yazi(g.link || g.url || ''),\n    kaynak: 'webhook',\n    durum: /^(resolved|cozuldu|çözüldü)$/i.test(String(g.durum || g.status || '')) ? 'cozuldu' : '',\n  };\n};\n\nlet olaylar = [];\nif (Array.isArray(govde)) {\n  olaylar = govde.map(genel);\n} else if (govde && typeof govde === 'object') {\n  const d = govde.data || {};\n  if (d.issue) {\n    // Sentry Internal Integration — \"issue\" kaynağı (created / resolved / ignored …)\n    const s = d.issue;\n    const meta = s.metadata || {};\n    olaylar = [{\n      iz: 'sentry:' + s.id,\n      proje: (s.project && (s.project.slug || s.project.name)) || 'sentry',\n      ortam: '',\n      seviye: s.level || 'error',\n      baslik: s.title || '',\n      mesaj: meta.value || '',\n      yigin: [meta.type ? meta.type + ': ' + (meta.value || '') : '', s.culprit ? '  at ' + s.culprit : ''].filter(Boolean).join('\\n'),\n      link: s.web_url || s.permalink || '',\n      kaynak: 'sentry',\n      durum: govde.action === 'resolved' ? 'cozuldu' : '',\n    }];\n  } else if (d.event) {\n    // Sentry Internal Integration — uyarı kuralı (\"event_alert\")\n    olaylar = [sentryOlay(d.event, { proje: d.event.project_slug || '' })];\n  } else if (govde.event && (govde.project_name || govde.project_slug || govde.project)) {\n    // Sentry'nin eski \"Webhooks\" eklentisi\n    olaylar = [sentryOlay(govde.event, {\n      proje: govde.project_slug || govde.project_name || String(govde.project),\n      link: govde.url || '',\n      iz: govde.id ? 'sentry:' + govde.id : '',\n    })];\n  } else if (Array.isArray(govde.alerts)) {\n    // Prometheus Alertmanager / Grafana\n    olaylar = govde.alerts.map((a) => {\n      const l = (a && a.labels) || {};\n      const an = (a && a.annotations) || {};\n      const ozet = an.summary || an.description || '';\n      return {\n        iz: 'alert:' + (a.fingerprint || [l.alertname, l.instance, l.job].join('|')),\n        proje: l.service || l.job || l.namespace || govde.receiver || 'alertmanager',\n        ortam: l.env || l.environment || l.cluster || '',\n        seviye: l.severity || 'error',\n        baslik: l.alertname || ozet,\n        mesaj: ozet,\n        yigin: an.description && an.description !== ozet ? an.description : '',\n        link: a.generatorURL || a.panelURL || govde.externalURL || '',\n        kaynak: 'alertmanager',\n        durum: a.status === 'resolved' ? 'cozuldu' : '',\n      };\n    });\n  } else if (Array.isArray(govde.olaylar)) {\n    olaylar = govde.olaylar.map(genel);\n  } else {\n    olaylar = [genel(govde)];\n  }\n}\n\n// Boş kayıtları (ne mesaj ne başlık ne yığın) at.\nolaylar = olaylar.filter((o) => o && (o.mesaj || o.baslik || o.yigin)).slice(0, 50);\nreturn [{ json: { webhooktan: true, yetkisiz: false, olaylar, kaynakHatalari: [], yoklananKaynaklar: [] } }];"
+      },
+      "id": "e787069c-50a2-5683-ac86-a456351eb5e4",
+      "name": "Webhook Olayını Çevir",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      },
+      "id": "32c8564c-d0c7-5e10-8ba7-6d0aabc93582",
+      "name": "Her 10 Dakikada (Olay)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -60,
+        300
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "0c9c839f-c00b-577d-a876-538933714e24",
+      "name": "Elle Test Et (Olay)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "fileSelector": "/files/hata-kaynaklari.json",
+        "options": {}
+      },
+      "id": "3574efb7-c91c-5c72-aaac-2fa24529e685",
+      "name": "Kaynakları Oku",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        160,
+        380
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "options": {}
+      },
+      "id": "03068147-9938-591d-8c05-b1c7718904c0",
+      "name": "Kaynakları Çıkar",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        360,
+        380
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// hata-kaynaklari.json içindeki Sentry projelerini tek tek yoklanacak öğelere çevirir.\n// Dosya yoksa ya da SENTRY_TOKEN boşsa sessizce durur: yoklama isteğe bağlıdır,\n// canlı projeler hatalarını webhook ile de gönderebilir.\nconst okuHata = $('Kaynakları Oku').first().json.error;\nconst okuMesaj = okuHata ? String(okuHata.message || okuHata) : '';\nconst cikarHata = $('Kaynakları Çıkar').first().json.error;\n// n8n 2.x: dosya yoksa okuma düğümü hata vermez, boş öğe döner; çıkarma düğümü \"binary yok\" der.\nif (/ENOENT|no such file|not found/i.test(okuMesaj) ||\n  (!okuHata && /binary file/i.test(String((cikarHata && cikarHata.message) || cikarHata || '')))) return [];\nif (okuHata || cikarHata) {\n  // Bu dosyaya hiç yazılmaz; durmak veri kaybına yol açmaz, yalnızca hatayı görünür kılar.\n  throw new Error('hata-kaynaklari.json okunamadı → ' + (okuMesaj || String((cikarHata && cikarHata.message) || cikarHata)));\n}\nif (!String($env.SENTRY_TOKEN || '').trim()) return [];\n\nconst j = $input.first().json || {};\nconst ham = (j.data && j.data.kaynaklar) || j.kaynaklar || [];\nreturn (Array.isArray(ham) ? ham : [])\n  .filter((k) => k && String(k.tur || 'sentry').toLowerCase() === 'sentry' && k.org && k.proje)\n  .map((k) => ({ json: {\n    ad: String(k.ad || k.proje).trim(),\n    org: String(k.org).trim(),\n    proje: String(k.proje).trim(),\n    adres: String(k.adres || 'https://sentry.io').trim().replace(/\\/+$/, ''),\n    sorgu: String(k.sorgu || 'is:unresolved lastSeen:-24h'),\n  } }));"
+      },
+      "id": "bdfccef9-dcf7-54c0-8c7e-504af0f656bd",
+      "name": "Sentry Kaynaklarını Listele",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.adres + '/api/0/projects/' + encodeURIComponent($json.org) + '/' + encodeURIComponent($json.proje) + '/issues/?limit=50&query=' + encodeURIComponent($json.sorgu) }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.SENTRY_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "1f116ba0-a088-5283-8d02-a6c24189163a",
+      "name": "Sentry Sorunlarını Getir",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        760,
+        380
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Sentry'den gelen açık sorun listelerini ortak olay biçimine çevirir.\n// Okunamayan kaynak \"yoklandı\" sayılmaz; hatası bir kez bildirilir (Olayları Eşle).\nconst kaynaklar = $('Sentry Kaynaklarını Listele').all().map((x) => x.json);\nconst sonuclar = $input.all();\nconst olaylar = [];\nconst kaynakHatalari = [];\nconst yoklananKaynaklar = [];\n\nfor (let i = 0; i < kaynaklar.length; i++) {\n  const k = kaynaklar[i];\n  const r = (sonuclar[i] && sonuclar[i].json) || {};\n  const kod = Number(r.statusCode || 0);\n  const ad = 'sentry:' + k.ad;\n  if (r.error || kod !== 200 || !Array.isArray(r.body)) {\n    const neden = r.error ? String(r.error.message || r.error).slice(0, 150)\n      : kod === 401 || kod === 403 ? 'HTTP ' + kod + ' — SENTRY_TOKEN geçersiz ya da event:read yetkisi yok'\n      : kod === 404 ? 'HTTP 404 — org/proje adı yanlış olabilir'\n      : kod ? 'HTTP ' + kod : 'yanıt alınamadı';\n    kaynakHatalari.push({ kaynak: ad, hata: neden });\n    continue;\n  }\n  yoklananKaynaklar.push(ad);\n  for (const s of r.body) {\n    if (!s || !s.id) continue;\n    const meta = s.metadata || {};\n    olaylar.push({\n      iz: 'sentry:' + s.id,\n      proje: k.ad,\n      ortam: '',\n      seviye: s.level || 'error',\n      baslik: s.title || '',\n      mesaj: meta.value || '',\n      yigin: [meta.type ? meta.type + ': ' + (meta.value || '') : '', s.culprit ? '  at ' + s.culprit : ''].filter(Boolean).join('\\n'),\n      link: s.permalink || '',\n      kaynak: 'sentry',\n      kaynakAdi: ad,\n      sayi: Number(s.count) || null,\n      zaman: s.lastSeen || '',\n      durum: '',\n    });\n  }\n}\nreturn [{ json: { webhooktan: false, yetkisiz: false, olaylar, kaynakHatalari, yoklananKaynaklar } }];"
+      },
+      "id": "1a9cb7ee-d1a5-55b3-b8b0-19a216715f15",
+      "name": "Sentry'yi Olaya Çevir",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// İki giriş (webhook ve Sentry yoklaması) burada birleşir; sonraki düğümler\n// gelen olayları bu düğümün adıyla okur.\nreturn [{ json: $input.first().json }];"
+      },
+      "id": "bbf5aef8-683c-5ef7-bab7-92acf8bf53ec",
+      "name": "Gelenleri Topla",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "fileSelector": "/files/olaylar.json",
+        "options": {}
+      },
+      "id": "c573744c-7e8f-58b5-970b-4bff1dcc3f68",
+      "name": "Olayları Oku",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1360,
+        160
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "options": {}
+      },
+      "id": "69e3859b-4562-5003-8219-1275d1fe4621",
+      "name": "Olayları Çıkar",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1560,
+        160
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gelen olayları kayıtlı olaylarla eşler: aynı hata (aynı parmak izi) yeni\n// kayıt açmaz, yalnızca sayacı artırır. Bildirim yalnızca şu durumlarda gider:\n//   🚨 yeni hata · 🔁 kapattığınız hata geri döndü · 📈 sayı 10/100/1000'i geçti\n//   ✅ kaynak (Alertmanager, Sentry) çözüldü dedi\n// Yeni hatalar yerel AI'ya analize gönderilir (her turda en fazla 3).\nconst okuHata = $('Olayları Oku').first().json.error;\nconst okuMesaj = okuHata ? String(okuHata.message || okuHata) : '';\nconst cikarHata = $('Olayları Çıkar').first().json.error;\n// n8n 2.x: dosya yoksa okuma düğümü hata vermez, boş öğe döner; çıkarma düğümü \"binary yok\" der.\nconst dosyaYok = /ENOENT|no such file|not found/i.test(okuMesaj) ||\n  (!okuHata && /binary file/i.test(String((cikarHata && cikarHata.message) || cikarHata || '')));\nif (!dosyaYok && (okuHata || cikarHata)) {\n  const m = okuMesaj || String((cikarHata && cikarHata.message) || cikarHata);\n  throw new Error('olaylar.json okunamadı; kayıtlar korunsun diye durduruldu → ' + m);\n}\n\nconst gelen = $('Gelenleri Topla').first().json || {};\nconst okunan = (dosyaYok ? {} : ($input.first().json.data || {})) || {};\nconst durum = {\n  sonId: Number(okunan.sonId) || 0,\n  olaylar: Array.isArray(okunan.olaylar) ? okunan.olaylar.map((o) => ({ ...o })) : [],\n  kaynakDurumu: (okunan.kaynakDurumu && typeof okunan.kaynakDurumu === 'object') ? { ...okunan.kaynakDurumu } : {},\n  tanisilanKaynaklar: Array.isArray(okunan.tanisilanKaynaklar) ? okunan.tanisilanKaynaklar.slice() : [],\n};\ndurum.sonId = durum.olaylar.reduce((mx, o) => Math.max(mx, Number(o.id) || 0), durum.sonId);\n\nif (gelen.yetkisiz) {\n  return [{ json: { durum, yazilsin: false, bildirimler: [], analizler: [], webhooktan: true, yanitKodu: 401,\n    yanit: { hata: 'yetkisiz — x-webhook-anahtari başlığı WEBHOOK_ANAHTARI ile aynı olmalı' } } }];\n}\n\nconst simdi = new Date();\nconst simdiIso = simdi.toISOString();\nconst kisalt = (s, n) => { const t = String(s || ''); return t.length > n ? t.slice(0, n) + '…' : t; };\nconst SEVIYE = { fatal: 'kritik', critical: 'kritik', kritik: 'kritik', emergency: 'kritik', alert: 'kritik',\n  error: 'hata', err: 'hata', hata: 'hata', high: 'hata',\n  warning: 'uyari', warn: 'uyari', uyari: 'uyari', 'uyarı': 'uyari', medium: 'uyari',\n  info: 'bilgi', bilgi: 'bilgi', debug: 'bilgi', low: 'bilgi', none: 'bilgi' };\nconst seviyeCevir = (v) => SEVIYE[String(v || '').toLowerCase()] || 'hata';\n\n// Yığından kütüphane/çalışma ortamı satırlarını ayıklar; Python'da önemli kısım sonda olduğu için sondan alır.\nconst GURULTU = /node_modules|site-packages|dist-packages|<frozen |node:internal|\\(internal\\/|\\(native\\)|at java\\.|at jdk\\.|at sun\\.|at org\\.springframework|\\/vendor\\/|\\/usr\\/lib\\/python/;\nconst yiginiTemizle = (y) => {\n  const satirlar = String(y || '').split(/\\r?\\n/).map((s) => s.replace(/\\s+$/, '')).filter(Boolean);\n  if (!satirlar.length) return '';\n  const temiz = satirlar.filter((s, i) => i === 0 || !GURULTU.test(s));\n  const secilen = /^Traceback/.test(satirlar[0]) ? temiz.slice(-14) : temiz.slice(0, 14);\n  return kisalt(secilen.map((s) => kisalt(s, 220)).join('\\n'), 2000);\n};\n\n// Parmak izi: değişken kısımlar (sayı, id, tırnak içi) atılır ki\n// \"user 12 not found\" ile \"user 98 not found\" aynı hata sayılsın.\nconst kalip = (s) => String(s || '').toLowerCase()\n  .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<uuid>')\n  .replace(/\\b0x[0-9a-f]+\\b/g, '<hex>')\n  .replace(/\\b[0-9a-f]{12,}\\b/g, '<hex>')\n  .replace(/([\"'`])[^\"'`]{0,200}\\1/g, '<str>')\n  .replace(/\\d+/g, '<n>')\n  .replace(/\\s+/g, ' ').trim().slice(0, 300);\nconst ilkKare = (y) => {\n  const satir = String(y || '').split(/\\r?\\n/).slice(1).find((s) => /^\\s*(at |File \")/.test(s) && !GURULTU.test(s)) || '';\n  return satir.replace(/:\\d+(:\\d+)?/g, '').replace(/line \\d+/g, '').trim();\n};\nconst fnv = (s) => {\n  let h = 0x811c9dc5;\n  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }\n  return h.toString(16).padStart(8, '0');\n};\n\n// Yerel AI'ya gidecek istem. Olay kapatılırken sizin yazdığınız gerçek\n// nedenle birlikte eğitim örneğine dönüşür; bu yüzden olayla birlikte saklanır.\nconst SISTEM = 'Sen deneyimli bir yazılım hata analistisin. Sana canlı bir sistemden gelen hata verilecek. ' +\n  'Yalnızca şu JSON nesnesini döndür: {\"ciddiyet\": \"dusuk|orta|yuksek|kritik\", \"ozet\": \"tek cümle, ne bozuk\", ' +\n  '\"neden\": \"en olası kök neden, en fazla 2 cümle\", \"oneri\": \"ilk bakılacak yer ve düzeltme önerisi, en fazla 2 cümle\"}. ' +\n  'Türkçe yaz. Yığında olmayan dosya veya fonksiyon adı uydurma; emin değilsen \"belirsiz\" de.';\nconst istemKur = (o) => [\n  { role: 'system', content: SISTEM },\n  { role: 'user', content: [\n    'Proje: ' + o.proje + (o.ortam ? ' (' + o.ortam + ')' : ''),\n    'Seviye: ' + o.seviye,\n    'Başlık: ' + o.baslik,\n    o.mesaj && o.mesaj !== o.baslik ? 'Mesaj: ' + o.mesaj : '',\n    o.yigin ? 'Yığın:\\n' + o.yigin : 'Yığın: yok',\n  ].filter(Boolean).join('\\n') },\n];\n\nconst ESIKLER = [10, 100, 1000, 10000];\nconst bildirimler = [];\nlet degisti = false;\nlet yeniSayisi = 0;\nconst yeniIdler = [];\n\nfor (const ham of Array.isArray(gelen.olaylar) ? gelen.olaylar : []) {\n  const yigin = yiginiTemizle(ham.yigin);\n  const mesaj = kisalt(String(ham.mesaj || '').trim(), 1000);\n  const ilkSatir = (s) => String(s || '').split(/\\r?\\n/)[0].trim();\n  const baslik = kisalt(String(ham.baslik || '').trim() || ilkSatir(mesaj) || ilkSatir(yigin) || 'Bilinmeyen hata', 200);\n  const proje = kisalt(String(ham.proje || '').trim() || 'bilinmeyen', 60);\n  const iz = String(ham.iz || '').trim() ||\n    'h:' + fnv(proje + '|' + kalip(baslik + ' ' + (mesaj === baslik ? '' : mesaj)) + '|' + ilkKare(yigin));\n  const seviye = seviyeCevir(ham.seviye);\n  const zaman = ham.zaman && !isNaN(new Date(ham.zaman)) ? new Date(ham.zaman).toISOString() : simdiIso;\n  const sayi = Number(ham.sayi) > 0 ? Number(ham.sayi) : null; // yoklamada kaynağın toplam sayısı\n\n  const o = durum.olaylar.find((x) => x.iz === iz);\n  if (!o) {\n    if (ham.durum === 'cozuldu') continue; // hiç görmediğimiz bir şeyin \"çözüldü\" haberi\n    // Bir Sentry projesinin İLK yoklaması sessizdir: eski açık sorunlar topluca bildirim yağdırmasın.\n    const sessizIlkTur = !!ham.kaynakAdi && !durum.tanisilanKaynaklar.includes(ham.kaynakAdi);\n    const bildirilecek = !sessizIlkTur && seviye !== 'bilgi';\n    durum.sonId += 1;\n    const yeni = {\n      id: durum.sonId, iz, proje, ortam: String(ham.ortam || ''), seviye, baslik, mesaj, yigin,\n      link: String(ham.link || ''), kaynak: String(ham.kaynak || 'webhook'),\n      sayi: sayi || 1, ilk: zaman, son: zaman, durum: 'acik',\n      analiz: null, analizBekliyor: bildirilecek, analizDenemesi: 0,\n      bildirimEsigi: ESIKLER.filter((e) => (sayi || 1) >= e).pop() || 0,\n    };\n    yeni.istem = istemKur(yeni);\n    durum.olaylar.push(yeni);\n    degisti = true;\n    yeniSayisi += 1;\n    yeniIdler.push(yeni.id);\n    if (bildirilecek) bildirimler.push({ tur: 'yeni', id: yeni.id });\n    continue;\n  }\n\n  degisti = true;\n  const yeniTekrar = sayi == null || sayi > (Number(o.sayi) || 0);\n  if (ham.durum === 'cozuldu') {\n    if (o.durum === 'acik') {\n      o.durum = 'kapali';\n      o.kapanis = { tarih: simdiIso, not: 'Kaynak çözüldü dedi (' + o.kaynak + ')' };\n      bildirimler.push({ tur: 'cozuldu', id: o.id });\n    }\n    continue;\n  }\n  if (!yeniTekrar) continue; // yoklamada değişmeyen sorun\n  o.sayi = sayi != null ? sayi : (Number(o.sayi) || 0) + 1;\n  o.son = zaman;\n  if (ham.ortam) o.ortam = String(ham.ortam);\n  if (ham.link) o.link = String(ham.link);\n  if (yigin && yigin.length > String(o.yigin || '').length) {\n    o.yigin = yigin;\n    o.istem = istemKur(o);\n  }\n  if (o.durum === 'kapali') {\n    o.durum = 'acik';\n    o.geriDonus = (Number(o.geriDonus) || 0) + 1;\n    o.bildirimEsigi = ESIKLER.filter((e) => o.sayi >= e).pop() || 0;\n    bildirimler.push({ tur: 'geri', id: o.id });\n  } else if (o.durum === 'acik') {\n    const esik = ESIKLER.filter((e) => o.sayi >= e).pop() || 0;\n    if (esik > (Number(o.bildirimEsigi) || 0)) {\n      o.bildirimEsigi = esik;\n      bildirimler.push({ tur: 'artis', id: o.id });\n    }\n  }\n  // durum === 'sessiz' → yalnızca sayılır\n}\n\n// Kaynak (Sentry) okunamadıysa bir kez, düzelince bir kez haber ver.\nfor (const ad of Array.isArray(gelen.yoklananKaynaklar) ? gelen.yoklananKaynaklar : []) {\n  if (!durum.tanisilanKaynaklar.includes(ad)) { durum.tanisilanKaynaklar.push(ad); degisti = true; }\n  const k = durum.kaynakDurumu[ad];\n  if (k && k.hata) { bildirimler.push({ tur: 'kaynakDuzeldi', kaynak: ad }); degisti = true; }\n  if (!k || k.hata) { durum.kaynakDurumu[ad] = { hata: '', tarih: simdiIso }; degisti = true; }\n}\nfor (const kh of Array.isArray(gelen.kaynakHatalari) ? gelen.kaynakHatalari : []) {\n  const k = durum.kaynakDurumu[kh.kaynak];\n  if (!k || !k.hata) bildirimler.push({ tur: 'kaynakHatasi', kaynak: kh.kaynak, hata: kh.hata });\n  if (!k || k.hata !== kh.hata) { durum.kaynakDurumu[kh.kaynak] = { hata: kh.hata, tarih: simdiIso }; degisti = true; }\n}\n\n// En fazla 300 kayıt: önce en eski kapalı/sessiz olanlar silinir.\nif (durum.olaylar.length > 300) {\n  const fazla = durum.olaylar.length - 300;\n  const silinecek = durum.olaylar.filter((o) => o.durum !== 'acik')\n    .sort((a, b) => String(a.son).localeCompare(String(b.son))).slice(0, fazla).map((o) => o.id);\n  durum.olaylar = durum.olaylar.filter((o) => !silinecek.includes(o.id));\n  if (durum.olaylar.length > 300) durum.olaylar = durum.olaylar.slice(-300);\n}\n\n// Analiz kuyruğu: açık ve analiz bekleyen olaylar, en yenisi önce, turda en fazla 3.\nconst aiKapali = /^(0|hayir|hayır|false|kapali|kapalı)$/i.test(String($env.OLAY_AI || '').trim());\nconst analizler = aiKapali ? [] : durum.olaylar\n  .filter((o) => o.durum === 'acik' && o.analizBekliyor)\n  .sort((a, b) => b.id - a.id)\n  .slice(0, 3)\n  .map((o) => o.id);\nif (aiKapali) durum.olaylar.forEach((o) => { if (o.analizBekliyor) { o.analizBekliyor = false; degisti = true; } });\n\nreturn [{ json: {\n  durum, yazilsin: degisti, bildirimler, analizler,\n  webhooktan: !!gelen.webhooktan, yanitKodu: 200,\n  yanit: { alindi: (gelen.olaylar || []).length, yeni: yeniIdler, yeniSayisi },\n} }];"
+      },
+      "id": "f3e2ae6d-4179-5d3f-be03-235b88ffff9e",
+      "name": "Olayları Eşle",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Yanıt düğümü yalnızca webhook ile gelen isteklerde çalışmalı.\nconst j = $input.first().json;\nreturn j.webhooktan ? [{ json: { kod: j.yanitKodu || 200, yanit: j.yanit } }] : [];"
+      },
+      "id": "8ea6354f-0564-5ac7-97cc-7be2263f65b2",
+      "name": "Webhook'a mı Yanıtlanacak? (Olay)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.yanit) }}",
+        "options": {
+          "responseCode": "={{ $json.kod }}"
+        }
+      },
+      "id": "920a9067-cfe9-5a8b-a8bf-315d55c79195",
+      "name": "Yanıt Ver (Olay)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Analiz edilecek her olay için yerel AI'ya gidecek isteği hazırlar (istem,\n// Olayları Eşle'de olayla birlikte kurulur). Analiz yoksa tek bir {bos: true}\n// öğesi döner: sonraki adım (Analizi İşle) her durumda çalışsın ve dosyayı\n// tek bir yerden yazsın diye.\nconst j = $input.first().json;\nconst model = String($env.OLAY_MODEL || $env.OLLAMA_MODEL || 'qwen2.5:3b').trim();\nconst istekler = (j.analizler || [])\n  .map((id) => j.durum.olaylar.find((x) => x.id === id))\n  .filter((o) => o && Array.isArray(o.istem))\n  .map((o) => ({ json: { id: o.id, model, mesajlar: o.istem } }));\nreturn istekler.length ? istekler : [{ json: { bos: true } }];"
+      },
+      "id": "21837246-d500-5952-a228-f43cd1ef2b17",
+      "name": "Analiz Edilecekler",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4b8b6370-e84e-56ad-b795-172f4f45b17e",
+              "leftValue": "={{ $json.bos === true }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a29e358d-42d2-55ca-aa64-29f1e19cc4de",
+      "name": "Analiz Yok mu?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ String($env.OLLAMA_URL || 'http://ollama:11434').replace(/\\/+$/, '') + '/api/chat' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.model, messages: $json.mesajlar, stream: false, format: 'json', options: { temperature: 0.2, num_predict: 500 } }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "1426c527-5d39-5b81-8954-e3cc193149d3",
+      "name": "Yerel AI'ya Sor (Olay)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        240
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Yerel AI'nın analizlerini olaylara işler ve bildirim metnini kurur.\n// AI cevap veremezse bildirim YİNE gider (analizsiz) — nöbetçi susmaz.\n// İki denemede de analiz alınamayan olay bir daha kuyruğa girmez.\nconst es = $('Olayları Eşle').first().json;\nconst durum = JSON.parse(JSON.stringify(es.durum));\nconst istekler = $('Analiz Edilecekler').all().map((x) => x.json);\nconst yanitlar = $input.all().map((x) => x.json || {});\nconst simdiIso = new Date().toISOString();\nlet yazilsin = !!es.yazilsin;\nlet aiHatasi = '';\n\nconst CIDDIYET = { dusuk: 'düşük', 'düşük': 'düşük', orta: 'orta', yuksek: 'yüksek', 'yüksek': 'yüksek', kritik: 'kritik' };\nconst kisalt = (s, n) => { const t = String(s || '').replace(/\\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };\n\nif (!(istekler[0] && istekler[0].bos)) {\n  istekler.forEach((ist, i) => {\n    const o = durum.olaylar.find((x) => x.id === ist.id);\n    if (!o) return;\n    const y = yanitlar[i] || {};\n    let a = null;\n    try {\n      const icerik = String((y.message && y.message.content) || '').trim()\n        .replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '');\n      const p = JSON.parse(icerik.slice(icerik.indexOf('{'), icerik.lastIndexOf('}') + 1));\n      if (p && (p.ozet || p.neden)) {\n        a = {\n          ciddiyet: CIDDIYET[String(p.ciddiyet || '').toLowerCase()] || 'orta',\n          ozet: kisalt(p.ozet, 300), neden: kisalt(p.neden, 400), oneri: kisalt(p.oneri, 400),\n          model: ist.model, tarih: simdiIso,\n        };\n      }\n    } catch (e) { /* aşağıda hata sayılır */ }\n    yazilsin = true;\n    if (a) {\n      o.analiz = a;\n      o.analizBekliyor = false;\n    } else {\n      o.analizDenemesi = (Number(o.analizDenemesi) || 0) + 1;\n      if (o.analizDenemesi >= 2) o.analizBekliyor = false;\n      const ham = String((y.error && (y.error.message || y.error.description)) || y.error || '').toLowerCase();\n      aiHatasi = /econnrefused|enotfound|getaddrinfo|socket hang up/.test(ham)\n        ? 'Yerel AI\\'ya ulaşılamadı (OLLAMA_URL: ' + String($env.OLLAMA_URL || 'http://ollama:11434') + ').'\n        : /404|not found/.test(ham) ? 'Model bulunamadı: ' + ist.model\n        : /timeout|aborted/.test(ham) ? 'Yerel AI zamanında cevap vermedi.'\n        : 'Yerel AI anlaşılır bir analiz döndürmedi.';\n    }\n  });\n}\n\nconst BASLIK = { yeni: '🚨 Yeni hata', geri: '🔁 Geri döndü', artis: '📈 Artıyor', cozuldu: '✅ Çözüldü' };\nconst parcalar = [];\nfor (const b of es.bildirimler || []) {\n  if (b.tur === 'kaynakHatasi') { parcalar.push('⚠️ ' + b.kaynak + ' okunamıyor: ' + b.hata); continue; }\n  if (b.tur === 'kaynakDuzeldi') { parcalar.push('✅ ' + b.kaynak + ' yeniden okunuyor.'); continue; }\n  const o = durum.olaylar.find((x) => x.id === b.id);\n  if (!o) continue;\n  const ust = BASLIK[b.tur] + ' · ' + o.proje + (o.ortam ? ' (' + o.ortam + ')' : '') + ' · #' + o.id;\n  const satirlar = [ust, kisalt(o.baslik, 200)];\n  if (b.tur === 'artis') satirlar.push(o.sayi + ' kez görüldü');\n  if (b.tur === 'geri') satirlar.push('Kapatmıştınız; yeniden görüldü (' + o.sayi + ' kez toplam).');\n  if (b.tur === 'cozuldu') satirlar.push(o.kapanis ? o.kapanis.not : '');\n  if (b.tur === 'yeni' || b.tur === 'geri') {\n    const kare = String(o.yigin || '').split('\\n').find((s) => /^\\s*(at |File \")/.test(s));\n    if (kare) satirlar.push('📍 ' + kisalt(kare, 160));\n    if (o.analiz) {\n      satirlar.push('🤖 [' + o.analiz.ciddiyet + '] ' + o.analiz.ozet);\n      if (o.analiz.neden) satirlar.push('   Neden: ' + o.analiz.neden);\n      if (o.analiz.oneri) satirlar.push('   Öneri: ' + o.analiz.oneri);\n    } else if (o.analizBekliyor) {\n      satirlar.push('🤖 Analiz sırada.');\n    }\n    if (o.link) satirlar.push('🔗 ' + o.link);\n    satirlar.push('/olay ' + o.id + ' kart · /olaykapat ' + o.id + ' · /olaysessiz ' + o.id + ' · /olaykuyruk ' + o.id);\n  }\n  parcalar.push(satirlar.filter(Boolean).join('\\n'));\n}\nif (aiHatasi && parcalar.length) parcalar.push('ℹ️ ' + aiHatasi);\n\nconst text = parcalar.join('\\n\\n').slice(0, 3900);\nconst esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));\nreturn [{ json: {\n  durum, yazilsin,\n  gonderilecek: parcalar.length > 0,\n  text,\n  konu: '🚨 Canlı hata bildirimi (' + parcalar.length + ')',\n  html: '<pre style=\"font-family:inherit;white-space:pre-wrap\">' + esc(text) + '</pre>',\n} }];"
+      },
+      "id": "f320a456-9864-527f-9580-74e9bb13a466",
+      "name": "Analizi İşle",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Telegram kuruluysa uyarı oraya gider; değilse bu dal boş döner.\nconst j = $input.first().json;\nconst token = String($env.TELEGRAM_BOT_TOKEN || '').trim();\nconst chat = String($env.TELEGRAM_CHAT_ID || '').trim();\nif (!j.gonderilecek || !token || !chat) return [];\nreturn [{ json: { chat_id: chat, text: j.text } }];"
+      },
+      "id": "7097c639-39f9-5645-bad7-165ed421a2d1",
+      "name": "Telegram Kurulu mu? (Olay)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://api.telegram.org/bot' + $env.TELEGRAM_BOT_TOKEN + '/sendMessage' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $json.chat_id, text: $json.text }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "14b2201a-701f-51f6-af6f-8b8dd84beb9b",
+      "name": "Olayı Telegrama Gönder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Telegram kurulu DEĞİLSE uyarı mail olarak gider (çift bildirim olmasın).\nconst j = $input.first().json;\nconst kurulu = String($env.TELEGRAM_BOT_TOKEN || '').trim() && String($env.TELEGRAM_CHAT_ID || '').trim();\nif (!j.gonderilecek || kurulu) return [];\nreturn [{ json: { konu: j.konu, html: j.html } }];"
+      },
+      "id": "6fe21083-8d88-53e9-968f-c48f754b3fbf",
+      "name": "Telegram Yoksa Mail (Olay)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "sizin-adresiniz@gmail.com",
+        "toEmail": "sizin-adresiniz@gmail.com",
+        "subject": "={{ $json.konu }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "0e97ce65-dbe6-5435-9db6-cd81473a5407",
+      "name": "Olayı Mail At (SMTP)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        3080,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Dosyaya yalnızca olay kayıtları yazılır (değişiklik yoksa hiç yazılmaz).\nconst j = $input.first().json;\nif (!j.yazilsin) return [];\nreturn [{ json: j.durum }];"
+      },
+      "id": "36ebd849-5daa-5974-b465-b549f903dbb8",
+      "name": "Olay Gövdesi",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "mode": "each",
+        "options": {
+          "format": true,
+          "fileName": "olaylar.json"
+        }
+      },
+      "id": "c173d744-2612-53fe-8329-d1a57ad55590",
+      "name": "Olayları Dosyaya Çevir",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        3080,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "/files/olaylar.json",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "7a9d6f3a-3d1d-5fe3-ae87-1497e81d65f3",
+      "name": "Olayları Yaz",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        3300,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "f2c56fdf-7d74-5262-a024-de56befdb28b",
+      "name": "Workflow 05'ten Çağrı (Olay)",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -60,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "fileSelector": "/files/olaylar.json",
+        "options": {}
+      },
+      "id": "a59e9654-bb23-5543-8157-32868f42a45d",
+      "name": "Olayları Oku (Komut)",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        160,
+        760
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "options": {}
+      },
+      "id": "49947e74-ffa5-57dc-bb69-da009c52f4c6",
+      "name": "Olayları Çıkar (Komut)",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        360,
+        760
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "fileSelector": "/files/egitim-verisi.json",
+        "options": {}
+      },
+      "id": "41220f2c-3e5f-59d4-82df-bb804a2a9748",
+      "name": "Eğitimi Oku",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        560,
+        760
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "options": {}
+      },
+      "id": "09b92fa0-ab5e-57c4-a362-da400c3cc705",
+      "name": "Eğitimi Çıkar",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        760,
+        760
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Telegram'dan gelen olay komutlarını işler (workflow 05 iletir):\n//   /olaylar              → açık olaylar\n//   /olay 7               → olayın Claude kartı\n//   /olaykapat 7 [not]    → kapat; not yazarsanız eğitim verisine eklenir\n//                            ör. /olaykapat 7 neden: token süresi dolmuş; çözüm: yenileme eklendi\n//   /olaysessiz 7         → bir daha bildirme (yalnızca say)\n//   /olayac 7             → kapalı/sessiz olayı yeniden aç\n//   /olaykuyruk 7         → kartı iş kuyruğuna (workflow 28) gönder\nconst _dosyaKontrol = (okuNode, cikarNode, dosya) => {\n  const okuHata = $(okuNode).first().json.error;\n  const okuMesaj = okuHata ? String(okuHata.message || okuHata) : '';\n  const cikarHata = $(cikarNode).first().json.error;\n  // n8n 2.x: dosya yoksa okuma düğümü boş öğe döner; çıkarma düğümü \"binary yok\" der.\n  if (/ENOENT|no such file|not found/i.test(okuMesaj) ||\n    (!okuHata && /binary file/i.test(String((cikarHata && cikarHata.message) || cikarHata || '')))) return true;\n  if (okuHata || cikarHata) {\n    const m = okuMesaj || String((cikarHata && cikarHata.message) || cikarHata);\n    throw new Error(dosya + ' okunamadı; veri kaybını önlemek için durduruldu → ' + m);\n  }\n  return false;\n};\nconst olayYok = _dosyaKontrol('Olayları Oku (Komut)', 'Olayları Çıkar (Komut)', 'olaylar.json');\nconst egitimYok = _dosyaKontrol('Eğitimi Oku', 'Eğitimi Çıkar', 'egitim-verisi.json');\n\n// Claude (veya başka bir kodlama ajanı) için kısa, kendi kendine yeten görev kartı.\n// Ham log yerine bu kartı vermek, oturumun bağlamını ve token kullanımını küçük tutar.\nconst kart = (o) => {\n  const s = ['# Canlı hata #' + o.id + ': ' + o.baslik, ''];\n  s.push('- Proje: ' + o.proje + (o.ortam ? ' · ortam: ' + o.ortam : '') + ' · seviye: ' + o.seviye);\n  s.push('- Görülme: ' + o.sayi + ' kez · ilk: ' + o.ilk + ' · son: ' + o.son);\n  if (o.link) s.push('- Kaynak: ' + o.link);\n  if (o.mesaj && o.mesaj !== o.baslik) s.push('', '## Hata mesajı', o.mesaj);\n  if (o.yigin) s.push('', '## Yığın (kütüphane satırları ayıklandı)', '```', o.yigin, '```');\n  if (o.analiz) {\n    s.push('', '## Yerel modelin ön analizi (doğrulanmadı)',\n      '- Ciddiyet: ' + o.analiz.ciddiyet, '- Özet: ' + o.analiz.ozet,\n      '- Olası neden: ' + o.analiz.neden, '- Öneri: ' + o.analiz.oneri);\n  }\n  s.push('', '## İstenen',\n    '1. Kök nedeni kodda doğrula; ön analiz yanlış olabilir.',\n    '2. En küçük güvenli düzeltmeyi yap ve bu hatayı yakalayan bir test ekle.',\n    '3. Kapsamı genişletme. Bitince en fazla 5 satır yaz: kök neden, değişen dosyalar, kalan risk.');\n  return s.join('\\n');\n};\n\nconst cagri = $('Workflow 05\\'ten Çağrı (Olay)').first().json || {};\nconst chatId = cagri.chat_id ? String(cagri.chat_id) : '';\nconst metin = String(cagri.metin || '').trim();\nconst okunan = olayYok ? {} : (($('Olayları Çıkar (Komut)').first().json.data) || {});\nconst durum = {\n  sonId: Number(okunan.sonId) || 0,\n  olaylar: Array.isArray(okunan.olaylar) ? okunan.olaylar.map((o) => ({ ...o })) : [],\n  kaynakDurumu: okunan.kaynakDurumu || {},\n  tanisilanKaynaklar: Array.isArray(okunan.tanisilanKaynaklar) ? okunan.tanisilanKaynaklar : [],\n};\nconst egitimOkunan = egitimYok ? {} : (($input.first().json.data) || {});\nconst ornekler = Array.isArray(egitimOkunan.ornekler) ? egitimOkunan.ornekler.slice() : [];\n\nconst simdiIso = new Date().toISOString();\nconst kisalt = (s, n) => { const t = String(s || '').replace(/\\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };\nconst gecen = (iso) => {\n  const dk = Math.round((Date.now() - new Date(iso).getTime()) / 60000);\n  if (!Number.isFinite(dk)) return '?';\n  if (dk < 60) return Math.max(dk, 0) + ' dk önce';\n  const sa = Math.floor(dk / 60);\n  return sa < 24 ? sa + ' sa önce' : Math.floor(sa / 24) + ' gün önce';\n};\nconst SIMGE = { kritik: '🟥', hata: '🟧', uyari: '🟨', bilgi: '⬜' };\n\nconst sonuc = { chatId, mesajlar: [], durum, yazilsin: false, egitim: { ornekler }, egitimYazilsin: false, kuyruga: null };\nconst [altKomut, ...geri] = metin.split(/\\s+/);\nlet islem = (altKomut || '').toLowerCase();\nlet arg = geri.join(' ');\nif (/^#?\\d+$/.test(islem)) { arg = metin; islem = 'kart'; }\nconst idAl = (s) => Number(String(s || '').replace(/^#/, '').split(/\\s+/)[0]) || 0;\nconst id = idAl(arg);\nconst o = id ? durum.olaylar.find((x) => x.id === id) : null;\nconst bulunamadi = '#' + (id || '?') + ' numaralı olay yok. Liste için /olaylar';\n\nif (!islem || islem === 'liste' || islem === 'hepsi') {\n  const hepsi = islem === 'hepsi';\n  const liste = durum.olaylar.filter((x) => hepsi || x.durum === 'acik').sort((a, b) => String(b.son).localeCompare(String(a.son)));\n  if (!liste.length) {\n    sonuc.mesajlar.push(hepsi ? '🎉 Kayıtlı olay yok.' : '🎉 Açık olay yok.' + (durum.olaylar.length ? ' (tüm kayıtlar: /olaylar hepsi)' : ''));\n  } else {\n    const satirlar = liste.slice(0, 25).map((x) =>\n      (SIMGE[x.seviye] || '🟧') + ' #' + x.id + ' ' + x.proje + ' · ' + kisalt(x.baslik, 70) + ' · ' + x.sayi + '× · ' + gecen(x.son) +\n      (x.durum !== 'acik' ? ' (' + x.durum + ')' : ''));\n    sonuc.mesajlar.push((hepsi ? '📋 Tüm olaylar' : '🚨 Açık olaylar') + ' (' + liste.length + ')\\n' + satirlar.join('\\n') +\n      (liste.length > 25 ? '\\n… ve ' + (liste.length - 25) + ' tane daha' : '') + '\\n\\nKart: /olay <no> · kapat: /olaykapat <no>');\n  }\n} else if (islem === 'kart' || islem === 'goster' || islem === 'göster') {\n  sonuc.mesajlar.push(o ? kart(o).slice(0, 3900) : bulunamadi);\n} else if (islem === 'kapat') {\n  if (!o) {\n    sonuc.mesajlar.push(bulunamadi);\n  } else {\n    const not = arg.replace(/^#?\\d+\\s*/, '').trim();\n    o.durum = 'kapali';\n    o.kapanis = { tarih: simdiIso, not: not || 'elle kapatıldı' };\n    sonuc.yazilsin = true;\n    let ek = '';\n    if (not && Array.isArray(o.istem)) {\n      // \"neden: …; çözüm: …\" biçimi; etiket yoksa notun tamamı ikisine de yazılır.\n      const alan = {};\n      const re = /(neden|çözüm|cozum|öneri|oneri)\\s*:\\s*/gi;\n      const bul = [...not.matchAll(re)];\n      bul.forEach((m, i) => {\n        const bas = m.index + m[0].length;\n        const son = i + 1 < bul.length ? bul[i + 1].index : not.length;\n        const ad = /neden/i.test(m[1]) ? 'neden' : 'oneri';\n        alan[ad] = not.slice(bas, son).replace(/[;,.\\s]+$/, '').trim();\n      });\n      if (!bul.length) { alan.neden = not; alan.oneri = not; }\n      const ciddiyet = { 'düşük': 'dusuk', orta: 'orta', 'yüksek': 'yuksek', kritik: 'kritik' }[o.analiz && o.analiz.ciddiyet] ||\n        ({ kritik: 'kritik', hata: 'yuksek', uyari: 'orta', bilgi: 'dusuk' }[o.seviye] || 'orta');\n      ornekler.push({\n        kaynak: 'olay#' + o.id, tarih: simdiIso,\n        messages: [...o.istem, { role: 'assistant', content: JSON.stringify({\n          ciddiyet,\n          ozet: (o.analiz && o.analiz.ozet) || o.baslik,\n          neden: alan.neden || (o.analiz && o.analiz.neden) || 'belirsiz',\n          oneri: alan.oneri || alan.neden || (o.analiz && o.analiz.oneri) || 'belirsiz',\n        }) }],\n      });\n      while (ornekler.length > 5000) ornekler.shift();\n      sonuc.egitimYazilsin = true;\n      ek = '\\n🎓 Eğitim verisine eklendi (' + ornekler.length + ' örnek). Eğitmek için: llm/ince-ayar/README.md';\n    } else if (!not) {\n      ek = '\\nİpucu: /olaykapat ' + o.id + ' neden: …; çözüm: … yazarsanız yerel model bundan öğrenir.';\n    }\n    sonuc.mesajlar.push('✅ #' + o.id + ' kapatıldı.' + ek);\n  }\n} else if (islem === 'sessiz' || islem === 'sustur') {\n  if (!o) sonuc.mesajlar.push(bulunamadi);\n  else { o.durum = 'sessiz'; sonuc.yazilsin = true; sonuc.mesajlar.push('🔕 #' + o.id + ' artık bildirilmeyecek (yalnızca sayılır). Geri almak için /olayac ' + o.id); }\n} else if (islem === 'ac' || islem === 'aç') {\n  if (!o) sonuc.mesajlar.push(bulunamadi);\n  else { o.durum = 'acik'; sonuc.yazilsin = true; sonuc.mesajlar.push('🔔 #' + o.id + ' yeniden açık.'); }\n} else if (islem === 'kuyruk' || islem === 'claude') {\n  if (!o) sonuc.mesajlar.push(bulunamadi);\n  else sonuc.kuyruga = { islem: 'ekle', chat_id: chatId, baslik: 'Hata #' + o.id + ': ' + kisalt(o.baslik, 80), proje: o.proje, kart: kart(o), kaynak: 'olay#' + o.id };\n} else {\n  sonuc.mesajlar.push('Bilinmeyen olay komutu. Kullanım: /olaylar · /olay 7 · /olaykapat 7 [neden: …; çözüm: …] · /olaysessiz 7 · /olayac 7 · /olaykuyruk 7');\n}\n\nreturn [{ json: sonuc }];"
+      },
+      "id": "4bffd453-59a1-5fb7-8da9-1d482c11bc52",
+      "name": "Olay Komutunu İşle",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        760
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Komut yanıtlarını Telegram'a gönderilecek tek tek mesajlara çevirir.\nconst j = $input.first().json;\nif (!j.chatId) return [];\nreturn (j.mesajlar || []).map((text) => ({ json: { chat_id: j.chatId, text: String(text).slice(0, 3900) } }));"
+      },
+      "id": "a099b4ab-61e3-5ee6-ad04-9fb7e7577a14",
+      "name": "Komut Yanıtlarını Aç",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1180,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://api.telegram.org/bot' + $env.TELEGRAM_BOT_TOKEN + '/sendMessage' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $json.chat_id, text: $json.text }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "7eb3cc00-ab12-57c5-bb82-91eaaeb3e9d6",
+      "name": "Komut Yanıtını Telegrama Gönder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1400,
+        640
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Olay kayıtları yalnızca bir komut değiştirdiyse yazılır.\nconst j = $input.first().json;\nif (!j.yazilsin) return [];\nreturn [{ json: j.durum }];"
+      },
+      "id": "bfff5f84-74ab-5dc0-a553-d1fdc152fca3",
+      "name": "Olay Gövdesi (Komut)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1180,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "mode": "each",
+        "options": {
+          "format": true,
+          "fileName": "olaylar.json"
+        }
+      },
+      "id": "3aaa5fc9-7ae5-58c9-970a-925c2db07816",
+      "name": "Olayları Dosyaya Çevir (Komut)",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1400,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "/files/olaylar.json",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "0d31443a-f8e0-5607-9997-1d72853ab2bc",
+      "name": "Olayları Yaz (Komut)",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1620,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Eğitim verisi yalnızca /olaykapat notla çalıştığında yazılır.\n// Biçim, llm/ince-ayar/veri_hazirla.py'nin okuduğu {\"ornekler\": [{\"messages\": [...]}]} biçimidir.\nconst j = $input.first().json;\nif (!j.egitimYazilsin) return [];\nreturn [{ json: j.egitim }];"
+      },
+      "id": "cb999838-ae92-54b1-ad27-7023a19e1eed",
+      "name": "Eğitim Gövdesi",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1180,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "mode": "each",
+        "options": {
+          "format": true,
+          "fileName": "egitim-verisi.json"
+        }
+      },
+      "id": "49280e7c-f786-514d-9d32-1f348c2e5716",
+      "name": "Eğitimi Dosyaya Çevir",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1400,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "/files/egitim-verisi.json",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "4463f0d5-6d50-5074-91a2-3be5d8637dac",
+      "name": "Eğitimi Yaz",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1620,
+        960
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// /olaykuyruk → kart workflow 28'e (iş kuyruğu) gider.\nconst j = $input.first().json;\nreturn j.kuyruga ? [{ json: j.kuyruga }] : [];"
+      },
+      "id": "62702546-d191-55c9-bcf1-33a42221492b",
+      "name": "Kuyruğa Gidecek mi?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1180,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "28 — İş Kuyruğu (Claude'a madde madde)"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "03d4bcbe-9385-5c5c-a8de-874bd7de23b5",
+      "name": "Kuyruk Workflow'una İlet",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1400,
+        1120
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "olaylar",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "7c488124-edd0-5142-965b-8f97f436a1db",
+      "name": "Olaylar (Webhook GET)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -60,
+        1300
+      ],
+      "webhookId": "fb9185ba-88d7-5f5c-aef9-a17a653c40b1"
+    },
+    {
+      "parameters": {
+        "fileSelector": "/files/olaylar.json",
+        "options": {}
+      },
+      "id": "45308d81-87e5-59df-b214-76da5dc16eb1",
+      "name": "Olayları Oku (API)",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        160,
+        1300
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "options": {}
+      },
+      "id": "63f6437b-e0cc-5ce4-93f8-3fb7123492e2",
+      "name": "Olayları Çıkar (API)",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        360,
+        1300
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// GET /webhook/olaylar          → açık olayların listesi (JSON)\n// GET /webhook/olaylar?hepsi=1  → tüm kayıtlar\n// GET /webhook/olaylar?id=7     → tek olay + Claude kartı (Markdown, \"kart\" alanında)\nconst okuHata = $('Olayları Oku (API)').first().json.error;\nconst okuMesaj = okuHata ? String(okuHata.message || okuHata) : '';\nconst cikarHata = $('Olayları Çıkar (API)').first().json.error;\n// n8n 2.x: dosya yoksa okuma düğümü hata vermez, boş öğe döner; çıkarma düğümü \"binary yok\" der.\nconst dosyaYok = /ENOENT|no such file|not found/i.test(okuMesaj) ||\n  (!okuHata && /binary file/i.test(String((cikarHata && cikarHata.message) || cikarHata || '')));\nif (!dosyaYok && (okuHata || cikarHata)) {\n  return [{ json: { kod: 500, yanit: { hata: 'olaylar.json okunamadı: ' + (okuMesaj || 'bozuk dosya') } } }];\n}\n\n// Claude (veya başka bir kodlama ajanı) için kısa, kendi kendine yeten görev kartı.\n// Ham log yerine bu kartı vermek, oturumun bağlamını ve token kullanımını küçük tutar.\nconst kart = (o) => {\n  const s = ['# Canlı hata #' + o.id + ': ' + o.baslik, ''];\n  s.push('- Proje: ' + o.proje + (o.ortam ? ' · ortam: ' + o.ortam : '') + ' · seviye: ' + o.seviye);\n  s.push('- Görülme: ' + o.sayi + ' kez · ilk: ' + o.ilk + ' · son: ' + o.son);\n  if (o.link) s.push('- Kaynak: ' + o.link);\n  if (o.mesaj && o.mesaj !== o.baslik) s.push('', '## Hata mesajı', o.mesaj);\n  if (o.yigin) s.push('', '## Yığın (kütüphane satırları ayıklandı)', '```', o.yigin, '```');\n  if (o.analiz) {\n    s.push('', '## Yerel modelin ön analizi (doğrulanmadı)',\n      '- Ciddiyet: ' + o.analiz.ciddiyet, '- Özet: ' + o.analiz.ozet,\n      '- Olası neden: ' + o.analiz.neden, '- Öneri: ' + o.analiz.oneri);\n  }\n  s.push('', '## İstenen',\n    '1. Kök nedeni kodda doğrula; ön analiz yanlış olabilir.',\n    '2. En küçük güvenli düzeltmeyi yap ve bu hatayı yakalayan bir test ekle.',\n    '3. Kapsamı genişletme. Bitince en fazla 5 satır yaz: kök neden, değişen dosyalar, kalan risk.');\n  return s.join('\\n');\n};\n\nconst istek = $('Olaylar (Webhook GET)').first().json || {};\nconst sorgu = istek.query || {};\nconst anahtar = String($env.WEBHOOK_ANAHTARI || '').trim();\nif (anahtar && String((istek.headers || {})['x-webhook-anahtari'] || sorgu.anahtar || '').trim() !== anahtar) {\n  return [{ json: { kod: 401, yanit: { hata: 'yetkisiz' } } }];\n}\nconst veri = dosyaYok ? {} : ($input.first().json.data || {});\nconst olaylar = Array.isArray(veri.olaylar) ? veri.olaylar : [];\nconst ozet = (o) => ({ id: o.id, proje: o.proje, ortam: o.ortam, seviye: o.seviye, baslik: o.baslik, sayi: o.sayi,\n  ilk: o.ilk, son: o.son, durum: o.durum, ciddiyet: o.analiz ? o.analiz.ciddiyet : null, link: o.link });\n\nif (sorgu.id) {\n  const o = olaylar.find((x) => String(x.id) === String(sorgu.id).replace(/^#/, ''));\n  if (!o) return [{ json: { kod: 404, yanit: { hata: 'olay yok: ' + sorgu.id } } }];\n  return [{ json: { kod: 200, yanit: { ...ozet(o), mesaj: o.mesaj, yigin: o.yigin, analiz: o.analiz, kart: kart(o) } } }];\n}\nconst hepsi = /^(1|evet|true)$/i.test(String(sorgu.hepsi || ''));\nreturn [{ json: { kod: 200, yanit: { olaylar: olaylar.filter((o) => hepsi || o.durum === 'acik').map(ozet) } } }];"
+      },
+      "id": "fd438c5e-22d0-5064-8b21-9d04c39174d7",
+      "name": "API Yanıtını Hazırla",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        1300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.yanit) }}",
+        "options": {
+          "responseCode": "={{ $json.kod }}"
+        }
+      },
+      "id": "a0ed382d-8aa8-59b0-b355-0d13c1f1b3e3",
+      "name": "Olaylar Yanıtı",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        780,
+        1300
+      ]
+    }
+  ],
+  "connections": {
+    "Hata Geldi (Webhook)": {
+      "main": [
+        [
+          {
+            "node": "Webhook Olayını Çevir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Olayını Çevir": {
+      "main": [
+        [
+          {
+            "node": "Gelenleri Topla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Her 10 Dakikada (Olay)": {
+      "main": [
+        [
+          {
+            "node": "Kaynakları Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Elle Test Et (Olay)": {
+      "main": [
+        [
+          {
+            "node": "Kaynakları Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kaynakları Oku": {
+      "main": [
+        [
+          {
+            "node": "Kaynakları Çıkar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kaynakları Çıkar": {
+      "main": [
+        [
+          {
+            "node": "Sentry Kaynaklarını Listele",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sentry Kaynaklarını Listele": {
+      "main": [
+        [
+          {
+            "node": "Sentry Sorunlarını Getir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sentry Sorunlarını Getir": {
+      "main": [
+        [
+          {
+            "node": "Sentry'yi Olaya Çevir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sentry'yi Olaya Çevir": {
+      "main": [
+        [
+          {
+            "node": "Gelenleri Topla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gelenleri Topla": {
+      "main": [
+        [
+          {
+            "node": "Olayları Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Olayları Oku": {
+      "main": [
+        [
+          {
+            "node": "Olayları Çıkar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Olayları Çıkar": {
+      "main": [
+        [
+          {
+            "node": "Olayları Eşle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Olayları Eşle": {
+      "main": [
+        [
+          {
+            "node": "Webhook'a mı Yanıtlanacak? (Olay)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Analiz Edilecekler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook'a mı Yanıtlanacak? (Olay)": {
+      "main": [
+        [
+          {
+            "node": "Yanıt Ver (Olay)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analiz Edilecekler": {
+      "main": [
+        [
+          {
+            "node": "Analiz Yok mu?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analiz Yok mu?": {
+      "main": [
+        [
+          {
+            "node": "Analizi İşle",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Yerel AI'ya Sor (Olay)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Yerel AI'ya Sor (Olay)": {
+      "main": [
+        [
+          {
+            "node": "Analizi İşle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analizi İşle": {
+      "main": [
+        [
+          {
+            "node": "Telegram Kurulu mu? (Olay)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Telegram Yoksa Mail (Olay)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Olay Gövdesi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Kurulu mu? (Olay)": {
+      "main": [
+        [
+          {
+            "node": "Olayı Telegrama Gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Yoksa Mail (Olay)": {
+      "main": [
+        [
+          {
+            "node": "Olayı Mail At (SMTP)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Olay Gövdesi": {
+      "main": [
+        [
+          {
+            "node": "Olayları Dosyaya Çevir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Olayları Dosyaya Çevir": {
+      "main": [
+        [
+          {
+            "node": "Olayları Yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow 05'ten Çağrı (Olay)": {
+      "main": [
+        [
+          {
+            "node": "Olayları Oku (Komut)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Olayları Oku (Komut)": {
+      "main": [
+        [
+          {
+            "node": "Olayları Çıkar (Komut)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Olayları Çıkar (Komut)": {
+      "main": [
+        [
+          {
+            "node": "Eğitimi Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eğitimi Oku": {
+      "main": [
+        [
+          {
+            "node": "Eğitimi Çıkar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eğitimi Çıkar": {
+      "main": [
+        [
+          {
+            "node": "Olay Komutunu İşle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Olay Komutunu İşle": {
+      "main": [
+        [
+          {
+            "node": "Komut Yanıtlarını Aç",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Olay Gövdesi (Komut)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Eğitim Gövdesi",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Kuyruğa Gidecek mi?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Komut Yanıtlarını Aç": {
+      "main": [
+        [
+          {
+            "node": "Komut Yanıtını Telegrama Gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Olay Gövdesi (Komut)": {
+      "main": [
+        [
+          {
+            "node": "Olayları Dosyaya Çevir (Komut)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Olayları Dosyaya Çevir (Komut)": {
+      "main": [
+        [
+          {
+            "node": "Olayları Yaz (Komut)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eğitim Gövdesi": {
+      "main": [
+        [
+          {
+            "node": "Eğitimi Dosyaya Çevir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eğitimi Dosyaya Çevir": {
+      "main": [
+        [
+          {
+            "node": "Eğitimi Yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kuyruğa Gidecek mi?": {
+      "main": [
+        [
+          {
+            "node": "Kuyruk Workflow'una İlet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Olaylar (Webhook GET)": {
+      "main": [
+        [
+          {
+            "node": "Olayları Oku (API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Olayları Oku (API)": {
+      "main": [
+        [
+          {
+            "node": "Olayları Çıkar (API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Olayları Çıkar (API)": {
+      "main": [
+        [
+          {
+            "node": "API Yanıtını Hazırla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "API Yanıtını Hazırla": {
+      "main": [
+        [
+          {
+            "node": "Olaylar Yanıtı",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

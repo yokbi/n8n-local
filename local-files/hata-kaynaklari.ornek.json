@@ -1,0 +1,13 @@
+{
+  "_aciklama": "Sentry'den 10 dakikada bir açık sorunları çeken kaynaklar (workflow 27). .env içinde SENTRY_TOKEN (event:read yetkili) gerekir. Webhook ile hata gönderen projeler için buraya bir şey yazmanız gerekmez.",
+  "kaynaklar": [
+    {
+      "tur": "sentry",
+      "ad": "web-app",
+      "org": "sizin-org-slug",
+      "proje": "web-app",
+      "adres": "https://sentry.io",
+      "sorgu": "is:unresolved lastSeen:-24h"
+    }
+  ]
+}

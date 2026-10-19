@@ -193,7 +193,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "http://ollama:11434/api/generate",
+        "url": "={{ String($env.OLLAMA_URL || 'http://ollama:11434').replace(/\\/+$/, '') + '/api/generate' }}",
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ model: $json.model, prompt: 'Aşağıdaki haber başlıklarını Türkçe olarak en fazla 5 maddede özetle. Sadece verilen başlıkları kullan, yorum ve bilgi ekleme.\\n\\n' + $json.basliklar, stream: false }) }}",

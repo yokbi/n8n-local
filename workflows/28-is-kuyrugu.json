@@ -1,0 +1,492 @@
+{
+  "name": "28 — İş Kuyruğu (Claude'a madde madde)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 🧾 İş kuyruğu — işleri madde madde Claude'a yaptırın\n\nTelegram'dan serbest metinle iş yazarsınız; **yerel model** (Ollama)\nbunu kısa maddelere ve kabul ölçütlerine böler, Claude için tek\nsayfalık bir **görev kartı** yapar ve kuyruğa koyar.\n\n```\n/is web-app: giriş sayfasına \"şifremi unuttum\" ekle,\n    mail gönderimi mevcut SMTP ile olsun\n/kuyruk        → bekleyen ve biten işler\n/isiptal 4     → bekleyen işi iptal et\n```\nCanlı hatalar da kuyruğa girebilir: `/olaykuyruk 7` (workflow 27).\n\n### Kartları kim çalıştırır?\nBilgisayarınızdaki çalıştırıcı (Claude Code kurulu olmalı):\n```bash\npython3 araclar/claude-kuyrugu.py --kok ~/projeler\n```\nSıradaki işi alır, ilgili proje klasöründe **yeni ve kısa** bir\n`claude -p` oturumu açar, sonucu buraya bildirir; özet ve maliyet\nTelegram'a gelir. Varsayılan **plan modudur** (dosyaya dokunmaz);\ndeğişiklik yaptırmak için `--yaz`.\n\n**Neden token tasarrufu?** Her iş, uzun bir sohbetin devamı yerine\nyalnızca kendi kartıyla başlar; ham log ve tekrar eden hatalar yerel\nmodelde ayıklanır, Claude'a yalnızca damıtılmış hali gider.",
+        "width": 540,
+        "height": 820
+      },
+      "id": "78011ed7-e80b-523d-af17-0dd889e672fd",
+      "name": "Not 28a",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ⚙️ Kurulum ve API\n\n1. Workflow'u **Active** yapın.\n2. Workflow 05'te **Kuyruk Workflow'una İlet (Bot)** düğümünde bu\n   workflow'u seçin (`/is`, `/kuyruk`, `/isiptal` için).\n3. `.env` içinde `WEBHOOK_ANAHTARI` doluysa çalıştırıcıya da verin\n   (`--anahtar` ya da aynı adlı ortam değişkeni).\n\n`POST /webhook/kuyruk` gövdesindeki `islem`:\n\n| islem | alanlar |\n|---|---|\n| `liste` | — |\n| `is` | `metin`, isteğe bağlı `proje` |\n| `ekle` | `kart`, `baslik`, `proje` (hazır kart) |\n| `al` | isteğe bağlı `proje` → sıradaki iş |\n| `sonuc` | `id`, `basarili`, `ozet`, `maliyet`, `tur` |\n| `iptal` | `id` |\n\n3 saattir sonuç bildirmeyen iş **tekrar verilmez**, hata sayılır\n(aynı değişikliğin iki kez yapılmasını önlemek için).",
+        "width": 540,
+        "height": 560
+      },
+      "id": "47baad74-4333-55d3-947b-0f10f4495a3b",
+      "name": "Not 28b",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        600
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "kuyruk",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "b1e99b90-6216-5c05-8e5a-8a438f114327",
+      "name": "Kuyruk (Webhook POST)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -60,
+        0
+      ],
+      "webhookId": "14f6ea54-ea2a-550c-9d66-5db7b6e5dac0"
+    },
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "34d29efd-73ff-59c7-acfb-4893cbd7cec3",
+      "name": "Çağrı (Kuyruk)",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -60,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Üç giriş de buradan geçer:\n//  • POST /webhook/kuyruk — bilgisayarınızdaki çalıştırıcı (araclar/claude-kuyrugu.py)\n//    ve kendi betikleriniz; alanlar \"body\" içindedir,\n//  • workflow 05'in /is, /kuyruk, /isiptal komutları,\n//  • workflow 27'nin /olaykuyruk komutu (hazır kartla \"ekle\").\nconst j = $input.first().json || {};\nconst webhooktan = Object.prototype.hasOwnProperty.call(j, 'body') && Object.prototype.hasOwnProperty.call(j, 'headers');\nconst g = (webhooktan ? j.body : j) || {};\nlet yetkisiz = false;\nif (webhooktan) {\n  const anahtar = String($env.WEBHOOK_ANAHTARI || '').trim();\n  const gelen = String((j.headers || {})['x-webhook-anahtari'] || (j.query || {}).anahtar || '').trim();\n  yetkisiz = !!anahtar && gelen !== anahtar;\n}\nconst yazi = (v) => (v == null ? '' : String(v)).trim();\nreturn [{ json: {\n  webhooktan, yetkisiz,\n  islem: yazi(g.islem).toLowerCase() || (yazi(g.metin) ? 'is' : 'liste'),\n  chat_id: yazi(g.chat_id),\n  metin: yazi(g.metin),\n  proje: yazi(g.proje),\n  id: Number(g.id) || 0,\n  baslik: yazi(g.baslik),\n  kart: yazi(g.kart),\n  kaynak: yazi(g.kaynak),\n  basarili: g.basarili !== false && g.basarili !== 'false',\n  ozet: yazi(g.ozet),\n  maliyet: Number(g.maliyet) || 0,\n  tur: Number(g.tur) || 0,\n} }];"
+      },
+      "id": "68f53e68-8f4d-5250-906f-703f903c96a3",
+      "name": "İsteği Al (Kuyruk)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "fileSelector": "/files/is-kuyrugu.json",
+        "options": {}
+      },
+      "id": "8ad8e393-5d7b-5ac8-b672-0b2207a4623d",
+      "name": "Kuyruğu Oku",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        360,
+        100
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "options": {}
+      },
+      "id": "d600a740-1f22-5e6e-b72e-91dee21ef400",
+      "name": "Kuyruğu Çıkar",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        560,
+        100
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Kuyruk işlemleri. Yerel AI gerektiren tek işlem \"is\"tir (serbest metni\n// maddelere bölmek); o, Planı İşle'de tamamlanır. Dosyayı yalnızca Planı İşle yazar.\n//   liste  → bekleyen/çalışan işler ve son bitenler\n//   is     → serbest metin → maddeler → kart (yerel AI)      /is web-app: …\n//   ekle   → hazır kartı kuyruğa koy (workflow 27, betikler)\n//   al     → çalıştırıcı sıradaki işi alır (durum: calisiyor)\n//   sonuc  → çalıştırıcı sonucu bildirir (durum: bitti / hata)\n//   iptal  → bekleyen işi iptal et                           /isiptal 4\nconst okuHata = $('Kuyruğu Oku').first().json.error;\nconst okuMesaj = okuHata ? String(okuHata.message || okuHata) : '';\nconst cikarHata = $('Kuyruğu Çıkar').first().json.error;\n// n8n 2.x: dosya yoksa okuma düğümü hata vermez, boş öğe döner; çıkarma düğümü \"binary yok\" der.\nconst dosyaYok = /ENOENT|no such file|not found/i.test(okuMesaj) ||\n  (!okuHata && /binary file/i.test(String((cikarHata && cikarHata.message) || cikarHata || '')));\nif (!dosyaYok && (okuHata || cikarHata)) {\n  const m = okuMesaj || String((cikarHata && cikarHata.message) || cikarHata);\n  throw new Error('is-kuyrugu.json okunamadı; kuyruk korunsun diye durduruldu → ' + m);\n}\n\nconst ist = $('İsteği Al (Kuyruk)').first().json;\nconst okunan = dosyaYok ? {} : ($input.first().json.data || {});\nconst durum = {\n  sonId: Number(okunan.sonId) || 0,\n  isler: Array.isArray(okunan.isler) ? okunan.isler.map((x) => ({ ...x })) : [],\n};\ndurum.sonId = durum.isler.reduce((mx, x) => Math.max(mx, Number(x.id) || 0), durum.sonId);\nconst simdi = new Date();\nconst simdiIso = simdi.toISOString();\nconst kisalt = (s, n) => { const t = String(s || '').replace(/\\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };\nconst SIMGE = { bekliyor: '⏳', calisiyor: '▶️', bitti: '✅', hata: '❌', iptal: '🚫' };\nconst sonuc = { webhooktan: ist.webhooktan, chatId: ist.chat_id, durum, yazilsin: false, mesaj: '', yanit: {}, yanitKodu: 200, planla: null };\n\nif (ist.yetkisiz) {\n  sonuc.yanitKodu = 401;\n  sonuc.yanit = { hata: 'yetkisiz — x-webhook-anahtari başlığı WEBHOOK_ANAHTARI ile aynı olmalı' };\n  return [{ json: sonuc }];\n}\n\nconst yeniIs = (alanlar) => {\n  durum.sonId += 1;\n  const is = { id: durum.sonId, durum: 'bekliyor', olusturma: simdiIso, chat_id: ist.chat_id || '', ...alanlar };\n  durum.isler.push(is);\n  sonuc.yazilsin = true;\n  return is;\n};\n\nswitch (ist.islem) {\n  case 'liste': {\n    const aktif = durum.isler.filter((x) => x.durum === 'bekliyor' || x.durum === 'calisiyor');\n    const biten = durum.isler.filter((x) => x.durum === 'bitti' || x.durum === 'hata').slice(-5).reverse();\n    const satir = (x) => (SIMGE[x.durum] || '•') + ' #' + x.id + (x.proje ? ' [' + x.proje + ']' : '') + ' ' + kisalt(x.baslik, 70);\n    sonuc.mesaj = '🧾 İş kuyruğu\\n' + (aktif.length ? aktif.map(satir).join('\\n') : 'Bekleyen iş yok.') +\n      (biten.length ? '\\n\\nSon bitenler:\\n' + biten.map(satir).join('\\n') : '') +\n      '\\n\\nYeni iş: /is proje: ne yapılacak · iptal: /isiptal <no>';\n    sonuc.yanit = { isler: aktif.concat(biten).map((x) => ({ id: x.id, durum: x.durum, proje: x.proje, baslik: x.baslik })) };\n    break;\n  }\n  case 'is': {\n    let proje = ist.proje;\n    let metin = ist.metin;\n    const m = !proje && metin.match(/^([\\w.\\-]{1,40})\\s*:\\s*([\\s\\S]+)$/);\n    if (m) { proje = m[1]; metin = m[2].trim(); }\n    if (!metin) {\n      sonuc.mesaj = 'Kullanım: /is proje: ne yapılacak\\nÖrnek: /is web-app: giriş sayfasına \"şifremi unuttum\" bağlantısı ekle';\n      sonuc.yanitKodu = 400; sonuc.yanit = { hata: 'metin boş' };\n      break;\n    }\n    sonuc.planla = { metin: metin.slice(0, 4000), proje };\n    break;\n  }\n  case 'ekle': {\n    if (!ist.kart) { sonuc.yanitKodu = 400; sonuc.yanit = { hata: 'kart boş' }; sonuc.mesaj = '⚠️ Boş kart kuyruğa eklenmedi.'; break; }\n    const is = yeniIs({ baslik: kisalt(ist.baslik || ist.kart.split('\\n')[0].replace(/^#+\\s*/, ''), 120), proje: ist.proje,\n      kart: ist.kart.slice(0, 12000), kaynak: ist.kaynak || 'ekle' });\n    sonuc.mesaj = '📥 Kuyruğa eklendi: #' + is.id + ' ' + is.baslik;\n    sonuc.yanit = { id: is.id };\n    break;\n  }\n  case 'al': {\n    // 3 saattir \"çalışıyor\" görünen iş, çalıştırıcı çökmüş sayılır; tekrar verilmez (iki kez değişiklik yapmasın).\n    for (const x of durum.isler) {\n      if (x.durum === 'calisiyor' && simdi - new Date(x.baslama) > 3 * 3600 * 1000) {\n        x.durum = 'hata'; x.bitis = simdiIso; x.sonuc = 'Çalıştırıcı 3 saatte sonuç bildirmedi.'; sonuc.yazilsin = true;\n      }\n    }\n    const is = durum.isler.filter((x) => x.durum === 'bekliyor')\n      .filter((x) => !ist.proje || x.proje === ist.proje)\n      .sort((a, b) => a.id - b.id)[0];\n    if (is) {\n      is.durum = 'calisiyor'; is.baslama = simdiIso; sonuc.yazilsin = true;\n      sonuc.yanit = { is: { id: is.id, proje: is.proje, baslik: is.baslik, kart: is.kart } };\n    } else {\n      sonuc.yanit = { is: null };\n    }\n    break;\n  }\n  case 'sonuc': {\n    const is = durum.isler.find((x) => x.id === ist.id);\n    if (!is) { sonuc.yanitKodu = 404; sonuc.yanit = { hata: 'iş yok: ' + ist.id }; break; }\n    is.durum = ist.basarili ? 'bitti' : 'hata';\n    is.bitis = simdiIso;\n    is.sonuc = ist.ozet.slice(0, 4000);\n    if (ist.maliyet) is.maliyet = ist.maliyet;\n    if (ist.tur) is.tur = ist.tur;\n    sonuc.yazilsin = true;\n    sonuc.chatId = is.chat_id || '';\n    sonuc.mesaj = (ist.basarili ? '✅ İş #' : '❌ İş #') + is.id + (is.proje ? ' [' + is.proje + ']' : '') + ' ' +\n      (ist.basarili ? 'bitti' : 'başarısız') + ': ' + kisalt(is.baslik, 80) +\n      (ist.maliyet ? ' · ' + ist.maliyet.toFixed(2) + ' $' : '') + (ist.tur ? ' · ' + ist.tur + ' tur' : '') +\n      '\\n\\n' + kisalt(is.sonuc, 1500);\n    sonuc.yanit = { tamam: true };\n    sonuc.bildir = true;\n    break;\n  }\n  case 'iptal': {\n    const is = durum.isler.find((x) => x.id === ist.id);\n    if (!is || is.durum !== 'bekliyor') {\n      sonuc.mesaj = is ? '#' + is.id + ' iptal edilemez (durum: ' + is.durum + ').' : 'Kullanım: /isiptal <no>  (liste: /kuyruk)';\n      sonuc.yanitKodu = 409; sonuc.yanit = { hata: sonuc.mesaj };\n    } else {\n      is.durum = 'iptal'; is.bitis = simdiIso; sonuc.yazilsin = true;\n      sonuc.mesaj = '🚫 #' + is.id + ' iptal edildi.'; sonuc.yanit = { tamam: true };\n    }\n    break;\n  }\n  default:\n    sonuc.yanitKodu = 400;\n    sonuc.yanit = { hata: 'bilinmeyen işlem: ' + ist.islem + ' (liste, is, ekle, al, sonuc, iptal)' };\n}\n\n// En fazla 200 kayıt: önce en eski bitmiş/iptal işler silinir.\nif (durum.isler.length > 200) {\n  const fazla = durum.isler.length - 200;\n  const silinecek = new Set(durum.isler.filter((x) => !['bekliyor', 'calisiyor'].includes(x.durum)).slice(0, fazla).map((x) => x.id));\n  durum.isler = durum.isler.filter((x) => !silinecek.has(x.id));\n}\nreturn [{ json: sonuc }];"
+      },
+      "id": "160de17b-01a8-57c9-8f42-b54fe8954186",
+      "name": "İşlemi Yap",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// \"/is\" ise serbest metni maddelere bölmesi için yerel AI'ya gidecek isteği hazırlar.\n// Değilse tek bir {bos: true} öğesi döner; Planı İşle her durumda çalışır.\nconst j = $input.first().json;\nif (!j.planla) return [{ json: { bos: true } }];\nconst SISTEM = 'Kullanıcının yazdığı işi, bir yazılım ajanına verilecek kısa ve net maddelere böl. ' +\n  'Yalnızca şu JSON nesnesini döndür: {\"baslik\": \"en fazla 8 kelime\", \"maddeler\": [\"emir kipinde tek bir iş, en fazla 25 kelime\"], ' +\n  '\"kabul\": [\"işin bittiğini gösteren, kontrol edilebilir ölçüt\"]}. En fazla 7 madde, en fazla 3 ölçüt. ' +\n  'Kullanıcının söylemediği bir şeyi ekleme; belirsiz bir nokta varsa \"belirsiz: …\" diye ayrı madde yaz. Türkçe yaz.';\nreturn [{ json: {\n  model: String($env.OLLAMA_MODEL || 'qwen2.5:3b').trim(),\n  mesajlar: [{ role: 'system', content: SISTEM }, { role: 'user', content: j.planla.metin }],\n} }];"
+      },
+      "id": "5b9dc42f-deb8-5483-800b-fb763a957c01",
+      "name": "Planlanacak mı?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9d35f082-9e8a-571e-b2d9-8cfbcc05e9f0",
+              "leftValue": "={{ $json.bos === true }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ed8d0c75-4425-5b81-be8e-39ce326fd984",
+      "name": "Plan Yok mu?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1160,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ String($env.OLLAMA_URL || 'http://ollama:11434').replace(/\\/+$/, '') + '/api/chat' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.model, messages: $json.mesajlar, stream: false, format: 'json', options: { temperature: 0.2, num_predict: 500 } }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "6755ca05-40b7-53c0-bc38-e2971697ff86",
+      "name": "Yerel AI'ya Sor (Plan)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1380,
+        200
+      ],
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// \"/is\" için yerel AI'nın maddelerini karta çevirip kuyruğa ekler. AI cevap\n// veremezse istek olduğu gibi tek madde olarak eklenir — iş kaybolmaz.\n// Kuyruk dosyasını yazan tek yer burasıdır.\nconst ij = $('İşlemi Yap').first().json;\nconst sonuc = JSON.parse(JSON.stringify(ij));\nconst p = ij.planla;\nif (p) {\n  const y = $input.first().json || {};\n  const kisalt = (s, n) => { const t = String(s || '').replace(/\\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };\n  let plan = null;\n  try {\n    const icerik = String((y.message && y.message.content) || '');\n    const ham = JSON.parse(icerik.slice(icerik.indexOf('{'), icerik.lastIndexOf('}') + 1));\n    const liste = (v, n) => (Array.isArray(v) ? v : []).map((x) => kisalt(x, 300)).filter(Boolean).slice(0, n);\n    if (ham && liste(ham.maddeler, 7).length) {\n      plan = { baslik: kisalt(ham.baslik, 80), maddeler: liste(ham.maddeler, 7), kabul: liste(ham.kabul, 3) };\n    }\n  } catch (e) { /* aşağıda yedek plan */ }\n  const aiOlmadi = !plan;\n  if (!plan) plan = { baslik: kisalt(p.metin.split(/[.\\n!?]/)[0], 60), maddeler: [kisalt(p.metin, 600)], kabul: [] };\n  if (!plan.baslik) plan.baslik = kisalt(p.metin, 60);\n\n  const durum = sonuc.durum;\n  durum.sonId += 1;\n  const id = durum.sonId;\n  const kart = [\n    '# İş #' + id + ': ' + plan.baslik,\n    p.proje ? 'Proje: ' + p.proje : '',\n    '',\n    '## Yapılacaklar',\n    ...plan.maddeler.map((m, i) => (i + 1) + '. ' + m),\n    ...(plan.kabul.length ? ['', '## Bitti sayılır, eğer', ...plan.kabul.map((k) => '- ' + k)] : []),\n    '',\n    '## Kurallar',\n    '- Yalnızca bu maddeleri yap; kapsamı genişletme.',\n    '- \"belirsiz\" diye başlayan ya da emin olmadığın maddeyi yapma, sonunda soru olarak yaz.',\n    '- Bitince en fazla 5 satır özet: ne değişti, ne kaldı.',\n    '',\n    '## Kullanıcının asıl isteği',\n    ...p.metin.split('\\n').map((s) => '> ' + s),\n  ].filter((s, i, a) => !(s === '' && a[i - 1] === '')).join('\\n');\n  durum.isler.push({ id, durum: 'bekliyor', olusturma: new Date().toISOString(), chat_id: ij.chatId || '',\n    baslik: plan.baslik, proje: p.proje, maddeler: plan.maddeler, kart, kaynak: 'is' });\n  sonuc.yazilsin = true;\n  sonuc.mesaj = '📥 İş #' + id + ' kuyrukta' + (p.proje ? ' [' + p.proje + ']' : '') + ': ' + plan.baslik + '\\n' +\n    plan.maddeler.map((m, i) => (i + 1) + '. ' + m).join('\\n') +\n    (aiOlmadi ? '\\n\\n(Yerel AI\\'ya ulaşılamadı; istek olduğu gibi kaydedildi.)' : '') +\n    '\\n\\nÇalıştırmak için bilgisayarınızda: python3 araclar/claude-kuyrugu.py';\n  sonuc.yanit = { id, baslik: plan.baslik, maddeler: plan.maddeler, kart };\n}\nreturn [{ json: sonuc }];"
+      },
+      "id": "33be08d0-5a24-5a07-ac00-b0a5cef0ba99",
+      "name": "Planı İşle",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Yanıt düğümü yalnızca webhook ile gelen isteklerde çalışmalı.\nconst j = $input.first().json;\nreturn j.webhooktan ? [{ json: { kod: j.yanitKodu || 200, yanit: j.yanit } }] : [];"
+      },
+      "id": "27b5594a-3227-5f8a-82d6-de6b8b60396f",
+      "name": "Webhook'a mı Yanıtlanacak? (Kuyruk)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1820,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.yanit) }}",
+        "options": {
+          "responseCode": "={{ $json.kod }}"
+        }
+      },
+      "id": "89f1eb0f-68b3-5b36-8cf4-42cefde9e950",
+      "name": "Yanıt Ver (Kuyruk)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2040,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Komut Telegram'dan geldiyse cevap oraya gider. Çalıştırıcının bildirdiği\n// sonuç (webhook) da işi açan sohbete, o yoksa TELEGRAM_CHAT_ID'ye gider.\nconst j = $input.first().json;\nif (!j.mesaj || (j.webhooktan && !j.bildir)) return [];\nconst token = String($env.TELEGRAM_BOT_TOKEN || '').trim();\nconst chat = String(j.chatId || $env.TELEGRAM_CHAT_ID || '').trim();\nif (!token || !chat) return [];\nreturn [{ json: { chat_id: chat, text: String(j.mesaj).slice(0, 3900) } }];"
+      },
+      "id": "de499b3c-9c45-5098-b7b8-e77a2d4bb331",
+      "name": "Telegram'a mı? (Kuyruk)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1820,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://api.telegram.org/bot' + $env.TELEGRAM_BOT_TOKEN + '/sendMessage' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: $json.chat_id, text: $json.text }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "4ec69734-42be-5756-9aef-ea42548975c8",
+      "name": "Kuyruk Yanıtını Telegrama Gönder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2040,
+        100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Kuyruk dosyası yalnızca bir şey değiştiyse yazılır.\nconst j = $input.first().json;\nif (!j.yazilsin) return [];\nreturn [{ json: j.durum }];"
+      },
+      "id": "b263c6b3-6480-578a-96d8-2de3353f103e",
+      "name": "Kuyruk Gövdesi",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1820,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "mode": "each",
+        "options": {
+          "format": true,
+          "fileName": "is-kuyrugu.json"
+        }
+      },
+      "id": "8393e657-e18c-5a78-9111-7355a379d60e",
+      "name": "Kuyruğu Dosyaya Çevir",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        2040,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "/files/is-kuyrugu.json",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "75655470-5024-5ce6-8c63-eda5292bf427",
+      "name": "Kuyruğu Yaz",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2260,
+        280
+      ]
+    }
+  ],
+  "connections": {
+    "Kuyruk (Webhook POST)": {
+      "main": [
+        [
+          {
+            "node": "İsteği Al (Kuyruk)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Çağrı (Kuyruk)": {
+      "main": [
+        [
+          {
+            "node": "İsteği Al (Kuyruk)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "İsteği Al (Kuyruk)": {
+      "main": [
+        [
+          {
+            "node": "Kuyruğu Oku",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kuyruğu Oku": {
+      "main": [
+        [
+          {
+            "node": "Kuyruğu Çıkar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kuyruğu Çıkar": {
+      "main": [
+        [
+          {
+            "node": "İşlemi Yap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "İşlemi Yap": {
+      "main": [
+        [
+          {
+            "node": "Planlanacak mı?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Planlanacak mı?": {
+      "main": [
+        [
+          {
+            "node": "Plan Yok mu?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Yok mu?": {
+      "main": [
+        [
+          {
+            "node": "Planı İşle",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Yerel AI'ya Sor (Plan)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Yerel AI'ya Sor (Plan)": {
+      "main": [
+        [
+          {
+            "node": "Planı İşle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Planı İşle": {
+      "main": [
+        [
+          {
+            "node": "Webhook'a mı Yanıtlanacak? (Kuyruk)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Telegram'a mı? (Kuyruk)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Kuyruk Gövdesi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook'a mı Yanıtlanacak? (Kuyruk)": {
+      "main": [
+        [
+          {
+            "node": "Yanıt Ver (Kuyruk)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram'a mı? (Kuyruk)": {
+      "main": [
+        [
+          {
+            "node": "Kuyruk Yanıtını Telegrama Gönder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kuyruk Gövdesi": {
+      "main": [
+        [
+          {
+            "node": "Kuyruğu Dosyaya Çevir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kuyruğu Dosyaya Çevir": {
+      "main": [
+        [
+          {
+            "node": "Kuyruğu Yaz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
