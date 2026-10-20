@@ -209,6 +209,8 @@ console.log('05 — Telegram bot komutları');
       'Notları Oku (Bot)': bos, 'Notları Çıkar (Bot)': [{ data: { notlar: [] } }],
       'Fiyat Listesini Oku (Bot)': bos, 'Fiyatları Çıkar (Bot)': [{ data: { urunler: [] } }],
       'Offset Dosyasını Oku': bos, 'Offseti Çıkar': [{ data: { offset: 0 } }],
+      'Otopilot Komutlarını Oku (Bot)': bos, 'Otopilot Komutlarını Çıkar (Bot)': bos,
+      'Otopilot Durumunu Oku (Bot)': bos, 'Otopilot Durumunu Çıkar (Bot)': bos,
     };
     return calistir(kod, { dugumler: d, girdi: [{ data: { gorevler: [] } }], env: {} })[0].json;
   };
@@ -1832,6 +1834,8 @@ console.log('05 — /olay ve /is komutları');
     'Notları Oku (Bot)': bos, 'Notları Çıkar (Bot)': [{ data: { notlar: [] } }],
     'Fiyat Listesini Oku (Bot)': bos, 'Fiyatları Çıkar (Bot)': [{ data: { urunler: [] } }],
     'Offset Dosyasını Oku': bos, 'Offseti Çıkar': [{ data: { offset: 0 } }],
+    'Otopilot Komutlarını Oku (Bot)': bos, 'Otopilot Komutlarını Çıkar (Bot)': bos,
+    'Otopilot Durumunu Oku (Bot)': bos, 'Otopilot Durumunu Çıkar (Bot)': bos,
   }, girdi: [{}], env: {} })[0].json;
   dene('/olaylar, /olay 7, /olaykapat 7 not → workflow 27', () => {
     esit(bot('/olaylar').olayIstekleri[0].metin, '');
@@ -1852,6 +1856,75 @@ console.log('05 — /olay ve /is komutları');
     if (!bot('/is').yanitlar[0].text.includes('Kullanım: /is')) throw new Error('kullanım yok');
     const y = bot('/yardim').yanitlar[0].text;
     if (!y.includes('/olaylar') || !y.includes('/kuyruk')) throw new Error('yardımda yok');
+  });
+}
+
+// ═══ 05 — otopilot komutları ═══
+console.log('05 — /oto komutları (otopilot)');
+{
+  const kod = kodu(wf('05-telegram-botu.json'), 'Komutları İşle');
+  const bos = [{}];
+  const calis = (guncellemeler, { komutlar = [], nabiz = new Date().toISOString(), komutDosyasi, env = {} } = {}) =>
+    calistir(kod, { dugumler: {
+      'Yeni Mesajları Getir': [{ ok: true, result: guncellemeler }],
+      'Görev Dosyasını Oku (Bot)': bos, 'Görevleri Çıkar (Bot)': [{ data: { gorevler: [] } }],
+      'Harcamaları Oku (Bot)': bos, 'Harcamaları Çıkar (Bot)': [{ data: { harcamalar: [] } }],
+      'Notları Oku (Bot)': bos, 'Notları Çıkar (Bot)': [{ data: { notlar: [] } }],
+      'Fiyat Listesini Oku (Bot)': bos, 'Fiyatları Çıkar (Bot)': [{ data: { urunler: [] } }],
+      'Offset Dosyasını Oku': bos, 'Offseti Çıkar': [{ data: { offset: 0 } }],
+      'Otopilot Komutlarını Oku (Bot)': bos,
+      'Otopilot Komutlarını Çıkar (Bot)': komutDosyasi || [{ data: { komutlar } }],
+      'Otopilot Durumunu Oku (Bot)': bos, 'Otopilot Durumunu Çıkar (Bot)': [{ data: nabiz ? { nabiz } : {} }],
+    }, girdi: [{}], env })[0].json;
+  const mesaj = (id, metin) => ({ update_id: id, message: { chat: { id: 42 }, text: metin } });
+  const dokunus = (id, data, chat = 42) => ({ update_id: id, callback_query: { id: 'cb' + id, data, message: { chat: { id: chat } } } });
+
+  dene('/oto, /oto web-app, /otodur, /otodurum → komut dosyasına; görev eklenmez, bot susar', () => {
+    const r = calis([mesaj(10, '/oto'), mesaj(11, '/oto web-app'), mesaj(12, '/otodur'), mesaj(13, '/otodurum')]);
+    esit(r.otopilotYazilsin, true); esit(r.gorevYazilsin, false);
+    esit(r.otopilotKomutlari.map((k) => k.komut + ':' + k.arg).join(','), 'menu:,menu:web-app,dur:,durum:');
+    esit(r.otopilotKomutlari[1].id, 11); esit(r.otopilotKomutlari[1].chat_id, 42);
+    esit(r.yanitlar.length, 0, 'çalıştırıcı açıkken cevabı o yazar');
+  });
+  dene('depo düğmesine dokunuş → "sec" komutu, callback kimliğiyle', () => {
+    const r = calis([dokunus(20, 'oto:3:7'), dokunus(21, 'oto:dur'), dokunus(22, 'baska:1')]);
+    esit(r.otopilotKomutlari.length, 2, 'oto: olmayan düğme yok sayılmalı');
+    esit(r.otopilotKomutlari[0].komut, 'sec'); esit(r.otopilotKomutlari[0].arg, '3:7');
+    esit(r.otopilotKomutlari[0].callback_id, 'cb20'); esit(r.otopilotKomutlari[1].arg, 'dur');
+    esit(r.yeniOffset, 23, 'dokunuşlar da offset ilerletmeli');
+  });
+  dene('yabancı sohbetin dokunuşu yok sayılır', () => {
+    const r = calis([dokunus(30, 'oto:0:1', 999)], { env: { TELEGRAM_CHAT_ID: '42' } });
+    esit(r.otopilotKomutlari.length, 0); esit(r.otopilotYazilsin, false);
+  });
+  dene('/otoekle çok satırlı metni korur; argümansız → kullanım', () => {
+    const r = calis([mesaj(40, '/otoekle Giriş sayfası\nşifremi unuttum ekle')]);
+    esit(r.otopilotKomutlari[0].komut, 'ekle'); esit(r.otopilotKomutlari[0].arg, 'Giriş sayfası\nşifremi unuttum ekle');
+    const k = calis([mesaj(41, '/otoekle')]);
+    esit(k.otopilotKomutlari.length, 0); if (!k.yanitlar[0].text.includes('Kullanım: /otoekle')) throw new Error(k.yanitlar[0].text);
+  });
+  dene('eski komutlar korunur, liste en fazla 50 kayıt', () => {
+    const eski = Array.from({ length: 60 }, (_, i) => ({ id: i + 1, komut: 'durum' }));
+    const r = calis([mesaj(100, '/oto')], { komutlar: eski });
+    esit(r.otopilotKomutlari.length, 50); esit(r.otopilotKomutlari[49].id, 100); esit(r.otopilotKomutlari[0].id, 12);
+    esit(calis([mesaj(101, 'süt al')], { komutlar: eski }).otopilotYazilsin, false, 'ilgisiz mesajda dosya yazılmamalı');
+  });
+  dene('çalıştırıcı kapalıysa (nabız yok/eski) uyarı verilir, komut yine saklanır', () => {
+    const r = calis([mesaj(50, '/oto'), dokunus(51, 'oto:0:1')], { nabiz: null });
+    esit(r.otopilotKomutlari.length, 2);
+    esit(r.yanitlar.length, 1, 'uyarı çalışma başına bir kez');
+    if (!r.yanitlar[0].text.includes('otopilot.py --kur')) throw new Error(r.yanitlar[0].text);
+    const eski = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    esit(calis([mesaj(51, '/otodurum')], { nabiz: eski }).yanitlar.length, 1);
+  });
+  dene('otopilot-komutlar.json BOZUK → durur (üzerine yazmaz)', () => {
+    let atti = false;
+    try { calis([mesaj(60, '/oto')], { komutDosyasi: [{ error: { message: 'Unexpected token in JSON' } }] }); }
+    catch (e) { atti = /otopilot-komutlar\.json okunamadı/.test(e.message); }
+    if (!atti) throw new Error('bozuk dosyada durmadı');
+  });
+  dene('/yardim otopilotu listeliyor', () => {
+    if (!calis([mesaj(70, '/yardim')]).yanitlar[0].text.includes('/otoekle')) throw new Error('yardımda yok');
   });
 }
 

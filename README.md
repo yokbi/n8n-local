@@ -50,6 +50,7 @@ Panel yalnızca `127.0.0.1`'e bağlıdır: ağdaki başka cihazlar siz istemedik
 17. [Başka uygulamalar bağlamak](#17-başka-uygulamalar-bağlamak)
 18. [Sorun giderme](#18-sorun-giderme)
 19. [Güncelleme](#19-güncelleme)
+20. [Otopilot: issue'ları Claude'a sırayla yaptırma](#20-otopilot-issueları-claudea-sırayla-yaptırma)
 
 ---
 
@@ -244,6 +245,9 @@ node testler/kod-testleri.js
 
 Node.js dışında bir şey gerekmez; gerçek HTTP isteği atılmaz, dosya yazılmaz.
 Bir Code düğümünü değiştirdikten sonra bunu çalıştırmak iyi bir alışkanlıktır.
+
+Otopilot çalıştırıcısı (§20) için: `python3 testler/otopilot_testleri.py` —
+sahte `gh` ve `claude` ile geçici git depolarında tam döngüyü dener (≈1 dk).
 
 ## 6. Görev API'sini başka uygulamalardan kullanma
 
@@ -1228,3 +1232,112 @@ Yeni sürümler ve varsa geriye dönük uyumsuzluklar:
 Workflow'larınız ve credential'larınız volume'da olduğu için güncellemeden
 etkilenmez. Yine de büyük sürüm (ör. 2.x → 3.x) geçişinden önce §16'daki
 yedeklemeyi yapın.
+
+## 20. Otopilot: issue'ları Claude'a sırayla yaptırma
+
+Telegram'da **`/oto`** yazıp bir depoya dokunursunuz; gerisi kendiliğinden
+olur: o deponun açık issue'larını en eskiden başlayarak **Claude Code** tek
+tek yapar, her biri için PR açar, CI yeşilse **merge eder** ve sıradakine
+geçer. Her adımda Telegram'a kısa bir mesaj düşer.
+
+```
+/oto  →  [ben/web-app] [ben/api] …  ← birine dokunun
+🛠 web-app#12 başladı: Giriş sayfasına "şifremi unuttum"
+✅ web-app#12 … PR #34 merge edildi · 7 dk · 18 tur · $0.62
+🛠 web-app#13 başladı: …
+🏁 web-app: yapılacak açık issue kalmadı. Yeni issue açılınca kendiliğinden başlarım.
+```
+
+### 20.1 Kurulum (bir kez, ≈2 dakika)
+
+Bilgisayarınızda şunlar kurulu ve **giriş yapılmış** olmalı:
+[Claude Code](https://docs.claude.com/claude-code) (bir kez `claude` yazıp
+giriş yapın), [GitHub CLI](https://cli.github.com) (`gh auth login`) ve git.
+Telegram botu (workflow 05, §7.1) çalışıyor olmalı; `.env`'de
+`TELEGRAM_BOT_TOKEN` ve `TELEGRAM_CHAT_ID` dolu olmalı.
+
+```bash
+python3 araclar/otopilot.py --kur          # Windows: py araclar\otopilot.py --kur
+```
+
+Bu komut eksik bir şey varsa ne yapacağınızı söyler; her şey tamamsa
+otopilotu **bilgisayar açıldığında kendiliğinden başlayan bir servis** olarak
+kurar ve başlatır (Mac: launchd, Linux: systemd, Windows: Görev Zamanlayıcı).
+Son olarak workflow 05'i n8n'e **yeniden içe aktarıp yayınlayın** (yeni
+komutlar onda). Hedef seçmeniz gereken bir düğüm yoktur.
+
+Telegram botunuza `/oto` yazın, depoyu seçin. Bu kadar.
+
+### 20.2 Komutlar
+
+| Komut | Ne yapar |
+|---|---|
+| `/oto` | Son güncellenen 12 deponuzu düğme olarak gösterir; dokunduğunuzda başlar |
+| `/oto web-app` | Doğrudan o depoda başlar (`ben/web-app` biçimi de olur) |
+| `/otodurum` | Ne üzerinde çalışıyor, kota, son 5 iş |
+| `/otodur` | Durdurur; çalışan Claude oturumu hemen kesilir, yarım iş atılır |
+| `/otoekle Başlık` | Seçili depoya issue açar (2. satırdan itibaren açıklama); sıraya girer |
+
+Düğmelere dokunuş ve komutlar en geç ~1 dakikada işlenir (bot dakikada bir
+Telegram'ı yoklar).
+
+### 20.3 Hangi işler, hangi sırayla?
+
+- Depoda **`oto` etiketli** açık issue varsa **yalnızca onlar**; yoksa **sizin
+  açtığınız** tüm açık issue'lar. En eski önce.
+- 🔒 Başkalarının açtığı issue'lar, siz `oto` etiketi koymadıkça yapılmaz
+  (etiketi yalnızca yazma yetkisi olanlar koyabilir). Herkese açık bir depoda
+  yabancının yazdığı issue, Claude'a bilgisayarınızda komut çalıştırtmaya
+  çalışabilir. Aynı nedenle Claude'a yalnızca depo sahibi, üyeleri ve
+  katkıcılarının yorumları gider.
+- Claude bir issue'yu yapamazsa (belirsiz, testler geçmiyor, CI kırık…) issue'ya
+  **`oto-basarisiz`** etiketi ve nedenini anlatan bir yorum eklenir, atlanır.
+  Etiketi kaldırırsanız tekrar denenir.
+- CI kırılırsa Claude hata kaydıyla **bir kez** düzeltmeyi dener; yine geçmezse
+  PR açık bırakılır.
+- Üst üste 3 iş başarısız olursa otopilot kendini duraklatır ve haber verir
+  (`/oto` ile depoyu yeniden seçince sürer).
+- Kuyruk bitince `🏁` mesajı gelir; otopilot o depoyu izlemeye devam eder,
+  yeni issue açılınca (ör. `/otoekle`) kendiliğinden başlar.
+
+Depolar `~/oto-repolar/<sahip>/<depo>` altına ayrıca klonlanır; kendi çalışma
+kopyalarınıza dokunulmaz.
+
+### 20.4 Claude kullanım limiti (oturum limiti) koruması
+
+| Önlem | Nasıl |
+|---|---|
+| Her issue **ayrı ve kısa** bir oturum | `claude -p`, bağlam birikmez; tur (`OTO_MAX_TUR`, 60) ve süre (`OTO_ZAMAN_ASIMI`, 40 dk) sınırlı |
+| Aynı anda **tek** Claude oturumu | Kilit dosyası; iş kuyruğunun çalıştırıcısı (workflow 28) da aynı kilidi bekler |
+| Kendi kotanız | 5 saatlik pencerede en fazla `OTO_PENCERE_MAX` (8), günde `OTO_GUNLUK_MAX` (25) oturum. Dolunca "⏸ … 15:40'ta devam" der ve bekler; kendi kullanımınıza pay kalır |
+| Limit dolarsa | Claude'un mesajındaki sıfırlanma saatini okur (bulamazsa 30 dk), o saate kadar bekler, **aynı issue'dan** sürer. Yarım iş atılır, kayıp olmaz |
+| Giriş/kredi sorunu | Otopilot duraklar ve Telegram'a yazar |
+
+Kotanızı daha az harcamak için `.env`'e `OTO_MODEL=sonnet` yazabilirsiniz.
+
+### 20.5 Ayarlar (`.env`, hepsi isteğe bağlı)
+
+| Değişken | Varsayılan | Anlamı |
+|---|---|---|
+| `OTO_MOD` | `pr` | `pr`: PR aç → CI → squash merge. `commit`: PR'sız, doğrudan ana dala commit (CI beklenmez) |
+| `OTO_PENCERE_MAX` · `OTO_GUNLUK_MAX` | 8 · 25 | 5 saatte / günde en fazla kaç Claude oturumu |
+| `OTO_MAX_TUR` · `OTO_ZAMAN_ASIMI` | 60 · 40 | Bir oturumda en fazla tur / dakika |
+| `OTO_MODEL` | Claude Code'unki | ör. `sonnet` |
+| `OTO_CI_BEKLE` · `OTO_CI_DUZELT` | 30 · 1 | CI için en fazla dakika / kırık CI'ı düzeltme denemesi |
+| `OTO_ADMIN_MERGE` | boş | `1`: dal koruması onay istiyorsa `--admin` ile merge et (GitHub kendi PR'ınızı onaylamanıza izin vermez) |
+| `OTO_TAM_YETKI` | boş | `1`: Claude'a tüm araç izinlerini ver. Varsayılan: dosya düzenleme + yaygın derleme/test komutları; `git push` ve `gh` her zaman yasak (bunları otopilot yapar) |
+| `OTO_REPOLAR` | boş | `/oto` listesinin başına eklenecek depolar (ör. kuruluş depoları): `sirket/api,sirket/web` |
+| `OTO_KLASOR` | `~/oto-repolar` | Klonların yeri |
+
+Ayar değiştirince servisi yeniden başlatın: `python3 araclar/otopilot.py --kur`.
+
+### 20.6 Sorun giderme
+
+| Belirti | Çözüm |
+|---|---|
+| `/oto`'ya "çalıştırıcı kapalı görünüyor" cevabı | Bilgisayarda `python3 araclar/otopilot.py --kur`. Komut 30 dakika bekletilir, servis açılınca uygulanır |
+| `/oto`'ya hiç cevap yok | Workflow 05 yeniden içe aktarılıp yayınlanmamış (eski sürüm `/oto`'yu bilinmeyen komut sayar) ya da `TELEGRAM_CHAT_ID` boş |
+| "PR merge edilemedi: review required" | Dal koruması onay istiyor: `.env`'e `OTO_ADMIN_MERGE=1` ya da korumayı gevşetin |
+| Ne olduğunu görmek | `local-files/otopilot.log`; Telegram'da `/otodurum` |
+| Servisi kaldırmak | `python3 araclar/otopilot.py --kaldir` |
+| Telegram'sız denemek | `python3 araclar/otopilot.py --depo ben/web-app --tek` (bir issue yapar ve çıkar) |
