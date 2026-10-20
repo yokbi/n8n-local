@@ -11,6 +11,8 @@ local-files/yedek/*
 
 # araclar/yedekle.sh çıktısı — .env kopyası içerir, asla commit edilmez.
 yedekler/
+# geri-yukle betiğinin sakladığı eski .env kopyaları — anahtar içerir.
+.env.onceki-*
 
 # Python önbelleği
 __pycache__/
