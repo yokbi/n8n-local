@@ -305,8 +305,9 @@ class TamDongu(unittest.TestCase):
         args = json.loads((self.tmp / "claude-args.json").read_text())
         self.assertIn("--allowedTools", args)
         self.assertIn("Bash(gh *)", args, "gh ve git push Claude'a yasak olmalı")
-        for bayrak in ("--strict-mcp-config", "--disable-slash-commands"):
-            self.assertIn(bayrak, args)
+        self.assertIn("--strict-mcp-config", args)
+        self.assertNotIn("--disable-slash-commands", args, "depo skill'leri (proje kuralları) yüklenmeli")
+        self.assertIn("WebFetch", op.ARACLAR)
         self.assertEqual(args[args.index("--tools") + 1], op.ARACLAR)
         self.assertEqual(args[args.index("--model") + 1], "opus")
         self.assertEqual(args[args.index("--effort") + 1], "high")

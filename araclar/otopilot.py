@@ -32,7 +32,7 @@ yoksa yalnızca SİZİN açtığınız açık issue'lar; en eskiden başlayarak.
 Claude kullanım limiti (oturum limiti) koruması:
   • aynı anda tek Claude oturumu (workflow 28'in çalıştırıcısıyla ortak kilit),
   • her issue ayrı ve kısa bir oturum (tur ve süre sınırlı, bağlam birikmez),
-  • oturumların sabit yükü küçük: MCP/skill yüklenmez, yalnızca gereken araçlar;
+  • oturumların sabit yükü küçük: MCP yüklenmez, yalnızca gereken araçlar;
     depo bir kez özetlenir (CLAUDE.local.md), her oturum baştan keşfetmez,
   • 5 saatlik pencerede ve günde en fazla N oturum (OTO_PENCERE_MAX, OTO_GUNLUK_MAX),
   • limit dolarsa sıfırlanma saatine kadar bekler, aynı issue'dan sürer.
@@ -95,9 +95,11 @@ IZINLI = [
     )],
 ]
 # Oturuma yüklenecek araçlar: tanımları her oturumda bağlama girer, gereksizleri yüklenmez.
-ARACLAR = "Read,Edit,Write,Glob,Grep,Bash,TodoWrite"
+# Web araçları kalır: Claude bilmediği bir kütüphanenin belgesine bakabilsin.
+# Alt ajan (Task/Agent) yok: her biri ayrı bağlam açar, kotayı hızla tüketir.
+ARACLAR = "Read,Edit,Write,Glob,Grep,Bash,TodoWrite,NotebookEdit,WebFetch,WebSearch"
 OZET_DOSYASI = "CLAUDE.local.md"  # Claude Code her oturumda kendiliğinden okur
-OZET_YENILE = 20                   # ana dala bu kadar commit girince özet yenilenir
+OZET_YENILE = 10                   # ana dala bu kadar commit girince özet yenilenir
 
 YASAK = ["Bash(git push *)", "Bash(git remote *)", "Bash(git config *)", "Bash(gh *)"]
 
@@ -362,8 +364,9 @@ def issue_istemi(d: dict, ben: str = "") -> str:
         "---",
         "Bu issue'yu bu depoda çöz. Gözetimsiz çalışıyorsun; soru soramazsın.",
         "1. Yalnızca issue'nun istediğini yap. İlgisiz yeniden düzenleme, biçim değişikliği ya da bağımlılık güncellemesi yapma.",
-        f"2. {OZET_DOSYASI} dosyasındaki depo özetini kullan; depoyu baştan keşfetme, yalnızca işle ilgili dosyaları oku. "
-        "Mevcut yapıya ve stile uy; CLAUDE.md / CONTRIBUTING varsa kurallarına uy.",
+        f"2. Yönünü bulmak için {OZET_DOSYASI} dosyasındaki depo özetini kullan; tüm depoyu baştan taramana gerek yok. "
+        "Ama değiştireceğin dosyaları ve depodaki benzer örnekleri mutlaka oku, onların kalıbını izle. Özetle kod "
+        "çelişirse kod geçerlidir. CLAUDE.md, CONTRIBUTING ve depo skill'leri varsa kurallarına uy.",
         "3. Projenin test, lint ya da derleme komutu varsa çalıştır; değişikliğin bunları bozmasın. Uygunsa test ekle.",
         "4. Bitince değişiklikleri commit et (git add + git commit). git push yapma, PR açma, dal değiştirme: bunları çalıştırıcı yapar.",
         "5. Issue belirsiz, imkânsız ya da zaten yapılmışsa HİÇBİR dosyayı değiştirme; son mesajının ilk satırına \"YAPILAMADI: <kısa neden>\" yaz.",
@@ -427,6 +430,7 @@ class Ayar:
         self.model = str(e.get("OTO_MODEL") or "opus").strip()
         self.efor = str(e.get("OTO_EFOR") or "high").strip()
         self.ozet = str(e.get("OTO_OZET") or "1").strip() != "0"
+        self.mcp = str(e.get("OTO_MCP") or "").strip() == "1"
         self.butce = str(e.get("OTO_MAX_BUTCE") or "").strip()
         self.tam_yetki = str(e.get("OTO_TAM_YETKI") or "").strip() == "1"
         self.admin_merge = str(e.get("OTO_ADMIN_MERGE") or "").strip() == "1"
@@ -845,7 +849,8 @@ class Otopilot:
         if not s["basarili"] or len(s["ozet"]) < 40:
             gunluge_yaz("depo özeti hazırlanamadı, özetsiz devam: " + kisalt(s["ozet"], 200))
             return True
-        dosya.write_text("# Depo özeti (otopilot)\n\n" + s["ozet"][:6000] + "\n", encoding="utf-8")
+        dosya.write_text("# Depo özeti (otopilot)\n\nOtomatik üretildi; eksik ya da eski olabilir. Kodla çelişirse "
+                         "kod geçerlidir.\n\n" + s["ozet"][:6000] + "\n", encoding="utf-8")
         self.durum.setdefault("ozetler", {})[repo] = {
             "sha": git(["rev-parse", f"origin/{ana}"], klasor).strip(), "zaman": iso(simdi())}
         self.kaydet()
@@ -871,8 +876,11 @@ class Otopilot:
         if not claude:
             raise Hata("Bu bilgisayarda `claude` komutu yok (Claude Code kurulu mu?)")
         k = [claude, "-p", "--output-format", "json", "--max-turns", str(self.ayar.max_tur),
-             # Her oturumun sabit yükünü küçült: MCP sunucuları, skill'ler ve kullanılmayan araç tanımları yüklenmez.
-             "--strict-mcp-config", "--disable-slash-commands", "--tools", ARACLAR]
+             # Sabit yükü küçült: yalnızca gereken araçların tanımı yüklenir. Depo skill'leri ve
+             # CLAUDE.md kalır (proje kuralları). MCP sunucuları OTO_MCP=1 değilse yüklenmez.
+             "--tools", ARACLAR]
+        if not self.ayar.mcp:
+            k += ["--strict-mcp-config"]
         if self.ayar.model:
             k += ["--model", self.ayar.model]
         if self.ayar.efor:
