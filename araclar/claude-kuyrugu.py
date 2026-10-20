@@ -73,6 +73,34 @@ def klasor_bul(proje: str, args) -> Optional[Path]:
     return None
 
 
+# Otopilot (araclar/otopilot.py) ile ortak kilit: aynı anda tek Claude oturumu
+# çalışsın, kullanım limiti iki yerden birden tüketilmesin.
+CLAUDE_KILIDI = Path(__file__).resolve().parent.parent / "local-files" / ".claude-oturum.lock"
+
+
+def claude_kilidi_al():
+    """Kilit boşalana dek bekler; süreç kapanınca kilit kendiliğinden bırakılır."""
+    CLAUDE_KILIDI.parent.mkdir(parents=True, exist_ok=True)
+    uyarildi = False
+    while True:
+        f = open(CLAUDE_KILIDI, "a+")
+        try:
+            if os.name == "nt":
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return f
+        except OSError:
+            f.close()
+            if not uyarildi:
+                print("  … başka bir Claude oturumu (otopilot) çalışıyor, bitmesi bekleniyor")
+                uyarildi = True
+            time.sleep(15)
+
+
 # Claude Code'un kullanım/oran limiti mesajları (sürüme göre değişebilir).
 LIMIT = re.compile(r"usage limit|limit reached|rate.?limit|hit your (usage )?limit|too many requests|quota|overloaded|\b429\b", re.I)
 
@@ -86,11 +114,14 @@ def claude_calistir(kart: str, klasor: Path, args) -> dict:
     if args.model:
         komut += ["--model", args.model]
     # Kart stdin'den verilir: Windows'ta .cmd betiğine çok satırlı argüman geçirmek güvenilir değil.
+    kilit = claude_kilidi_al()
     try:
         p = subprocess.run(komut, input=kart, cwd=str(klasor), capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=args.zaman_asimi * 60)
     except subprocess.TimeoutExpired:
         return {"basarili": False, "ozet": f"{args.zaman_asimi} dakikada bitmedi, durduruldu."}
+    finally:
+        kilit.close()
     try:
         cikti = json.loads(p.stdout)
     except ValueError:
