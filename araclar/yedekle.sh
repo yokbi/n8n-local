@@ -2,21 +2,21 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # Şifreli tam yedek (Mac/Linux). Windows sürümü: araclar\yedekle.bat
 #
-#   ./araclar/yedekle.sh                    → Google Drive/n8n-yedek/ (yoksa ./yedekler/)
-#   ./araclar/yedekle.sh /Volumes/Disk/n8n  → başka bir klasör (harici disk vb.)
-#   ./araclar/yedekle.sh --imajsiz          → Docker imajını kaydetme
+#   ./araclar/yedekle.sh                 → GitHub'daki özel n8n-yedek deposuna
+#   ./araclar/yedekle.sh /Volumes/USB    → bir klasöre (USB, harici disk) + n8n imajı
+#   ./araclar/yedekle.sh /Volumes/USB --imajsiz
 #
 # Sonuç TEK bir dosyadır: n8n-yedek-<tarih>.enc — parolanızla AES-256 şifreli.
 # İçinde: n8n verisi (hesap, workflow'lar, şifreli credential'lar), okunabilir
 # workflows.json, local-files/ (görev, harcama, not…) ve .env (şifreleme
-# anahtarı). Parolayı bilmeyen açamaz; bu yüzden Google Drive'da durabilir.
-# PAROLAYI UNUTURSANIZ YEDEK AÇILMAZ — bir şifre yöneticisinde saklayın.
+# anahtarı). PAROLAYI UNUTURSANIZ YEDEK AÇILMAZ — bir şifre yöneticisinde saklayın.
 #
-# Ayrıca sürüm başına bir kez: imaj/n8n-<sürüm>.tar.gz (n8n programının
-# kendisi, şifresiz — herkese açık yazılım). İndirme sunucusu bir gün kapansa
-# bile n8n bu dosyadan kurulur.
+# GitHub deposu: bu reponun sahibindeki "n8n-yedek" (ÖZEL olmalı; başka bir
+# depo için N8N_YEDEK_REPO). Depoda son 10 yedek tutulur.
+# Klasöre alınırken sürüm başına bir kez imaj/n8n-<sürüm>.tar.gz de konur:
+# n8n programının kendisi (GitHub'ın 100 MB sınırı yüzünden depoya konmaz).
 #
-# Başka bir bilgisayarda geri yükleme: ./araclar/geri-yukle.sh
+# Geri yükleme: ./araclar/geri-yukle.sh
 # Volume tutarlı kopyalansın diye n8n birkaç saniye durdurulup yeniden başlatılır.
 # Parolayı sormadan çalıştırmak için: YEDEK_PAROLA=… ./araclar/yedekle.sh
 # ─────────────────────────────────────────────────────────────────────────────
@@ -27,7 +27,7 @@ HEDEF=""
 for arg in "$@"; do
   case "$arg" in
     --imajsiz) IMAJ_DAHIL=0 ;;
-    -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) awk 'NR>2 && /^# ─/{exit} NR>2{sub(/^# ?/,""); print}' "$0"; exit 0 ;;
     *) HEDEF="$arg" ;;
   esac
 done
@@ -40,16 +40,10 @@ fi
 cd "$(dirname "$0")/.."
 REPO="$(pwd)"
 
-# shellcheck source=yedek-klasoru.sh
-. "$REPO/araclar/yedek-klasoru.sh"
-if [ -z "$HEDEF" ]; then
-  HEDEF="$(varsayilan_yedek_klasoru "$REPO")"
-  [ "$HEDEF" = "$REPO/yedekler" ] && echo "⚠️  Google Drive bulunamadı — yedek bu bilgisayardaki ./yedekler klasörüne gidiyor."
-  mkdir -p "$HEDEF"
-fi
-
 hata() { echo "❌ $*" >&2; exit 1; }
 bilgi() { echo "▸ $*"; }
+# shellcheck source=yedek-deposu.sh
+. "$REPO/araclar/yedek-deposu.sh"
 
 docker info >/dev/null 2>&1 || hata "Docker çalışmıyor. Docker Desktop'ı açıp tekrar deneyin."
 [ -f .env ] || hata ".env dosyası bulunamadı ($REPO/.env)."
@@ -62,7 +56,12 @@ docker volume inspect "$VOLUME" >/dev/null 2>&1 || hata "'$VOLUME' volume'u yok 
 docker image inspect "$IMAJ" >/dev/null 2>&1 || hata "$IMAJ bu makinede yok; önce 'docker compose up -d' deyin."
 
 AD="n8n-yedek-$(date +%Y-%m-%d_%H%M).enc"
-[ -e "$HEDEF/$AD" ] && hata "$HEDEF/$AD zaten var; bir dakika sonra tekrar deneyin."
+if [ -n "$HEDEF" ]; then
+  [ -e "$HEDEF/$AD" ] && hata "$HEDEF/$AD zaten var; bir dakika sonra tekrar deneyin."
+else
+  depo_hazirla   # GitHub'a ulaşılamıyorsa n8n'e dokunmadan burada durur
+  [ -e "$DEPO/$AD" ] && hata "$AD depoda zaten var; bir dakika sonra tekrar deneyin."
+fi
 
 if [ -n "${YEDEK_PAROLA:-}" ]; then
   PAROLA="$YEDEK_PAROLA"
@@ -74,8 +73,8 @@ fi
 [ ${#PAROLA} -ge 8 ] || hata "Parola en az 8 karakter olmalı."
 export YEDEK_PAROLA="$PAROLA"
 
-# Şifresiz ara dosyalar (içinde .env var) bulut klasörüne değil, yerel geçici
-# klasöre yazılır; iş bitince silinir.
+# Şifresiz ara dosyalar (içinde .env var) yerel geçici klasörde hazırlanır,
+# iş bitince silinir. Docker yalnızca buraya yazar.
 GECICI="$(mktemp -d)"
 mkdir "$GECICI/paket"
 
@@ -90,8 +89,6 @@ yeniden_baslat() {
 }
 temizle() { yeniden_baslat; rm -rf "$GECICI"; }
 trap temizle EXIT   # yarıda kesilse bile n8n kapalı, ara dosyalar ortada kalmaz
-
-echo "Yedek klasörü: $HEDEF"
 
 # 1) Workflow'ların okunabilir kopyası — n8n çalışırken alınır.
 if [ "$CALISIYORDU" = 1 ]; then
@@ -135,25 +132,29 @@ docker run --rm --user root -e YEDEK_PAROLA -e YEDEK_AD="$AD" \
     node /araclar/sifre.js sifrele /g/paket.tar.gz /g/$YEDEK_AD'
 yeniden_baslat
 
-# Docker bulut klasörüne (Google Drive) doğrudan yazmaz — orası Docker'a bağlanınca
-# sorun çıkarabiliyor. Şifreli dosyayı bilgisayarın kendisi kopyalar.
-cp "$GECICI/$AD" "$HEDEF/$AD.part"
-mv "$HEDEF/$AD.part" "$HEDEF/$AD"
-
-# 3) Docker imajı — sürüm başına bir kez yeterli.
-if [ "$IMAJ_DAHIL" = 1 ]; then
-  IMAJ_DOSYA="$HEDEF/imaj/n8n-${IMAJ##*:}.tar.gz"
-  if [ -f "$IMAJ_DOSYA" ]; then
-    bilgi "Docker imajı zaten yedekli: imaj/$(basename "$IMAJ_DOSYA")"
-  else
-    bilgi "Docker imajı kaydediliyor (ilk sefer, ~1 dakika, ~370 MB)…"
-    mkdir -p "$HEDEF/imaj"
-    docker save "$IMAJ" | gzip > "$IMAJ_DOSYA.part"
-    mv "$IMAJ_DOSYA.part" "$IMAJ_DOSYA"
+# 3) Yerine koy: GitHub deposu ya da verilen klasör.
+BOYUT="$(du -h "$GECICI/$AD" | cut -f1)"
+if [ -z "$HEDEF" ]; then
+  depo_gonder "$GECICI/$AD"
+  echo
+  echo "✅ Yedek GitHub'a gönderildi: $AD ($BOYUT)"
+  echo "   Depoda $(ls "$DEPO"/n8n-yedek-*.enc | wc -l | tr -d ' ') yedek var (en fazla $DEPO_SAKLA tutulur)."
+else
+  cp "$GECICI/$AD" "$HEDEF/$AD.part"
+  mv "$HEDEF/$AD.part" "$HEDEF/$AD"
+  if [ "$IMAJ_DAHIL" = 1 ]; then
+    IMAJ_DOSYA="$HEDEF/imaj/n8n-${IMAJ##*:}.tar.gz"
+    if [ -f "$IMAJ_DOSYA" ]; then
+      bilgi "Docker imajı zaten yedekli: imaj/$(basename "$IMAJ_DOSYA")"
+    else
+      bilgi "Docker imajı kaydediliyor (ilk sefer, ~1 dakika, ~370 MB)…"
+      mkdir -p "$HEDEF/imaj"
+      docker save "$IMAJ" | gzip > "$IMAJ_DOSYA.part"
+      mv "$IMAJ_DOSYA.part" "$IMAJ_DOSYA"
+    fi
   fi
+  echo
+  echo "✅ Yedek tamam: $HEDEF/$AD ($BOYUT)"
+  echo "   Bu klasörde $(ls "$HEDEF"/n8n-yedek-*.enc | wc -l | tr -d ' ') yedek var."
 fi
-
-echo
-echo "✅ Yedek tamam: $HEDEF/$AD ($(du -h "$HEDEF/$AD" | cut -f1))"
-echo "   Bu klasörde $(ls "$HEDEF"/n8n-yedek-*.enc | wc -l | tr -d ' ') yedek var."
 echo "   Geri yüklemek için parolanız gerekir — unutursanız yedek açılmaz."

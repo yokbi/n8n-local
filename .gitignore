@@ -16,3 +16,5 @@ yedekler/
 
 # Python önbelleği
 __pycache__/
+# yedekle/geri-yukle betiklerinin GitHub yedek deposunun yerel kopyası.
+.yedek-deposu/

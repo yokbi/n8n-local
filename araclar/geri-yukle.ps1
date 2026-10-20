@@ -2,9 +2,9 @@
 # Şifreli yedeği bu bilgisayara geri yükler (Windows). Çalıştırmak için:
 # araclar\geri-yukle.bat — Mac'te alınan yedekler de aynen açılır.
 #
-#   araclar\geri-yukle.bat                       → Google Drive\n8n-yedek\'teki en yeni yedek
-#   araclar\geri-yukle.bat D:\n8n-yedek-….enc    → belirli bir yedek
-#   araclar\geri-yukle.bat D:\n8n-yedek          → o klasördeki en yeni yedek
+#   araclar\geri-yukle.bat                       → GitHub'daki n8n-yedek deposunun en yeni yedeği
+#   araclar\geri-yukle.bat E:\n8n-yedek          → o klasördeki en yeni yedek (USB)
+#   araclar\geri-yukle.bat E:\n8n-yedek-….enc    → belirli bir yedek
 #   araclar\geri-yukle.bat --evet                → "üzerine yazılsın mı?" sorusunu atla
 #
 # Yeni bilgisayarda: Docker Desktop'ı kurup açın, repoyu indirin, bu betiği
@@ -36,15 +36,14 @@ if ($Kaynak) {
 $Araclar = $PSScriptRoot
 $Repo = Split-Path -Parent $PSScriptRoot
 Set-Location $Repo
-. (Join-Path $PSScriptRoot 'yedek-klasoru.ps1')
+. (Join-Path $PSScriptRoot 'yedek-deposu.ps1')
 
 if (-not $Kaynak) {
-  $Kaynak = VarsayilanYedekKlasoru $Repo
-  if (-not (Test-Path $Kaynak)) {
-    Hata "Yedek klasörü yok: $Kaynak — Google Drive kurulu ve oturum açık mı? Klasörü argüman olarak da verebilirsiniz."
-  }
+  DepoHazirla
+  $Dosya = DepoEnYeni
+  if (-not $Dosya) { Hata 'GitHub yedek deposunda henüz yedek yok — önce diğer makinede yedek alın.' }
 }
-if (Test-Path $Kaynak -PathType Container) {
+elseif (Test-Path $Kaynak -PathType Container) {
   # Dosya adları tarihle başladığı için ada göre sıralamak = tarihe göre sıralamak.
   $f = Get-ChildItem -Path $Kaynak -Filter 'n8n-yedek-*.enc' | Sort-Object Name | Select-Object -Last 1
   if (-not $f) { Hata "$Kaynak içinde n8n-yedek-*.enc bulunamadı." }
@@ -92,7 +91,7 @@ New-Item -ItemType Directory -Force -Path $Gecici | Out-Null
 
 try {
   # 2) Çöz ve aç — bu bilgisayardaki hiçbir şeye dokunmadan. Parola yanlışsa
-  #    burada durur. (Kopyalamak, Drive'da inmemiş dosyanın inmesini de sağlar.)
+  #    burada durur.
   Bilgi 'Yedek çözülüyor...'
   Copy-Item $Dosya (Join-Path $Gecici 'yedek.enc')
   $env:YEDEK_PAROLA = $Parola

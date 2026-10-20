@@ -3,9 +3,9 @@
 # Mac/Linux karşılığı araclar/yedekle.sh ile birebir aynı dosyayı üretir;
 # biri ile alınan yedek diğerinde geri yüklenebilir.
 #
-#   araclar\yedekle.bat                 → Google Drive\n8n-yedek\ (yoksa .\yedekler\)
-#   araclar\yedekle.bat D:\n8n-yedek    → başka bir klasör (harici disk vb.)
-#   araclar\yedekle.bat --imajsiz       → Docker imajını kaydetme
+#   araclar\yedekle.bat                  → GitHub'daki özel n8n-yedek deposuna
+#   araclar\yedekle.bat E:\n8n-yedek     → bir klasöre (USB, harici disk) + n8n imajı
+#   araclar\yedekle.bat E:\n8n-yedek --imajsiz
 #
 # Sonuç TEK bir dosyadır: n8n-yedek-<tarih>.enc — parolanızla AES-256 şifreli.
 # PAROLAYI UNUTURSANIZ YEDEK AÇILMAZ — bir şifre yöneticisinde saklayın.
@@ -29,7 +29,7 @@ $Hedef = ''
 foreach ($a in $args) {
   if ($a -eq '--imajsiz') { $ImajDahil = $false }
   elseif ($a -eq '-h' -or $a -eq '--help') {
-    Get-Content -Encoding UTF8 $PSCommandPath | Select-Object -Skip 1 -First 12 | ForEach-Object { $_ -replace '^# ?', '' }
+    Get-Content -Encoding UTF8 $PSCommandPath | Select-Object -Skip 1 -First 11 | ForEach-Object { $_ -replace '^# ?', '' }
     exit 0
   }
   else { $Hedef = $a }
@@ -38,19 +38,12 @@ foreach ($a in $args) {
 # Hedef, betiğin çağrıldığı klasöre göre çözülür; sonra repo köküne geçilir.
 if ($Hedef) {
   $Hedef = [IO.Path]::GetFullPath([IO.Path]::Combine((Get-Location).Path, $Hedef))
+  New-Item -ItemType Directory -Force -Path $Hedef | Out-Null
 }
 $Araclar = $PSScriptRoot
 $Repo = Split-Path -Parent $PSScriptRoot
 Set-Location $Repo
-. (Join-Path $PSScriptRoot 'yedek-klasoru.ps1')
-
-if (-not $Hedef) {
-  $Hedef = VarsayilanYedekKlasoru $Repo
-  if ($Hedef -eq (Join-Path $Repo 'yedekler')) {
-    Write-Host '[uyari] Google Drive bulunamadı — yedek bu bilgisayardaki .\yedekler klasörüne gidiyor.' -ForegroundColor Yellow
-  }
-}
-New-Item -ItemType Directory -Force -Path $Hedef | Out-Null
+. (Join-Path $PSScriptRoot 'yedek-deposu.ps1')
 
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Hata 'Docker bulunamadı. Docker Desktop kurulu mu?' }
 docker info *> $null
@@ -69,7 +62,12 @@ docker image inspect $Imaj *> $null
 if ($LASTEXITCODE -ne 0) { Hata "$Imaj bu makinede yok; önce run-windows.bat ile n8n'i başlatın." }
 
 $Ad = 'n8n-yedek-' + (Get-Date -Format 'yyyy-MM-dd_HHmm') + '.enc'
-if (Test-Path (Join-Path $Hedef $Ad)) { Hata "$Ad zaten var; bir dakika sonra tekrar deneyin." }
+if ($Hedef) {
+  if (Test-Path (Join-Path $Hedef $Ad)) { Hata "$Ad zaten var; bir dakika sonra tekrar deneyin." }
+} else {
+  DepoHazirla   # GitHub'a ulaşılamıyorsa n8n'e dokunmadan burada durur
+  if (Test-Path (Join-Path $Depo $Ad)) { Hata "$Ad depoda zaten var; bir dakika sonra tekrar deneyin." }
+}
 
 if ($env:YEDEK_PAROLA) {
   $Parola = $env:YEDEK_PAROLA
@@ -81,8 +79,8 @@ if ($env:YEDEK_PAROLA) {
 }
 if ($Parola.Length -lt 8) { Hata 'Parola en az 8 karakter olmalı.' }
 
-# Şifresiz ara dosyalar (içinde .env var) bulut klasörüne değil, yerel geçici
-# klasöre yazılır; iş bitince silinir.
+# Şifresiz ara dosyalar (içinde .env var) yerel geçici klasörde hazırlanır,
+# iş bitince silinir. Docker yalnızca buraya yazar.
 $Gecici = Join-Path ([IO.Path]::GetTempPath()) ('n8n-yedek-' + [guid]::NewGuid().ToString('N'))
 $Paket = Join-Path $Gecici 'paket'
 New-Item -ItemType Directory -Force -Path $Paket | Out-Null
@@ -97,8 +95,6 @@ function YenidenBaslat {
 }
 
 try {
-  Write-Host "Yedek klasörü: $Hedef"
-
   # 1) Workflow'ların okunabilir kopyası — n8n çalışırken alınır.
   if ($Calisiyordu) {
     Bilgi "Workflow'lar dışa aktarılıyor..."
@@ -115,13 +111,13 @@ try {
   }
 
   Copy-Item (Join-Path $Repo '.env') (Join-Path $Paket 'ortam.env')
-  UTF8Yaz (Join-Path $Paket 'BILGI.txt') ((
+  UTF8Yaz (Join-Path $Paket 'BILGI.txt') (((
     'n8n yedeği',
     ('Tarih  : ' + (Get-Date -Format 'yyyy-MM-dd HH:mm')),
     ('Makine : ' + [Environment]::MachineName),
     ('İmaj   : ' + $Imaj),
     'Geri yükleme: repo klasöründe araclar\geri-yukle.bat (Mac: ./araclar/geri-yukle.sh)'
-  ) -join "`n") + "`n"
+  ) -join "`n") + "`n")
 
   # 2) Paketle ve şifrele — volume tutarlı olsun diye n8n bu sırada kapalı.
   if ($Calisiyordu) {
@@ -143,37 +139,42 @@ try {
   if ($LASTEXITCODE -ne 0) { Hata 'Paketleme/şifreleme başarısız.' }
   YenidenBaslat
 
-  # Docker bulut klasörüne (Google Drive) doğrudan yazmaz — G: sanal sürücüsü
-  # Docker'a bağlanamayabiliyor. Şifreli dosyayı Windows'un kendisi kopyalar.
-  Copy-Item (Join-Path $Gecici $Ad) (Join-Path $Hedef "$Ad.part")
-  Move-Item (Join-Path $Hedef "$Ad.part") (Join-Path $Hedef $Ad)
-
-  # 3) Docker imajı — sürüm başına bir kez yeterli.
-  if ($ImajDahil) {
-    $ImajKlasor = Join-Path $Hedef 'imaj'
-    $ImajAd = 'n8n-' + $Imaj.Split(':')[-1] + '.tar.gz'
-    if (Test-Path (Join-Path $ImajKlasor $ImajAd)) {
-      Bilgi "Docker imajı zaten yedekli: imaj\$ImajAd"
-    } else {
-      Bilgi 'Docker imajı kaydediliyor (ilk sefer, birkaç dakika, ~370 MB)...'
-      New-Item -ItemType Directory -Force -Path $ImajKlasor | Out-Null
-      docker save -o (Join-Path $Gecici 'imaj.tar') $Imaj
-      if ($LASTEXITCODE -ne 0) { Hata 'docker save başarısız.' }
-      # Windows'ta gzip yok; sıkıştırma da imajın içinde yapılır.
-      $env:IMAJ_AD = $ImajAd
-      docker run --rm -e IMAJ_AD -v "${Gecici}:/g" --entrypoint sh $Imaj `
-        -c 'gzip -c /g/imaj.tar > /g/$IMAJ_AD && rm /g/imaj.tar'
-      if ($LASTEXITCODE -ne 0) { Hata 'İmaj sıkıştırılamadı.' }
-      Copy-Item (Join-Path $Gecici $ImajAd) (Join-Path $ImajKlasor "$ImajAd.part")
-      Move-Item (Join-Path $ImajKlasor "$ImajAd.part") (Join-Path $ImajKlasor $ImajAd)
+  # 3) Yerine koy: GitHub deposu ya da verilen klasör.
+  $Sifreli = Join-Path $Gecici $Ad
+  $boyut = '{0:N1} MB' -f ((Get-Item $Sifreli).Length / 1MB)
+  if (-not $Hedef) {
+    DepoGonder $Sifreli
+    $adet = @(Get-ChildItem -Path $Depo -Filter 'n8n-yedek-*.enc').Count
+    Write-Host ''
+    Write-Host "[tamam] Yedek GitHub'a gönderildi: $Ad ($boyut)" -ForegroundColor Green
+    Write-Host "   Depoda $adet yedek var (en fazla $DepoSakla tutulur)."
+  } else {
+    Copy-Item $Sifreli (Join-Path $Hedef "$Ad.part")
+    Move-Item (Join-Path $Hedef "$Ad.part") (Join-Path $Hedef $Ad)
+    if ($ImajDahil) {
+      $ImajKlasor = Join-Path $Hedef 'imaj'
+      $ImajAd = 'n8n-' + $Imaj.Split(':')[-1] + '.tar.gz'
+      if (Test-Path (Join-Path $ImajKlasor $ImajAd)) {
+        Bilgi "Docker imajı zaten yedekli: imaj\$ImajAd"
+      } else {
+        Bilgi 'Docker imajı kaydediliyor (ilk sefer, birkaç dakika, ~370 MB)...'
+        New-Item -ItemType Directory -Force -Path $ImajKlasor | Out-Null
+        docker save -o (Join-Path $Gecici 'imaj.tar') $Imaj
+        if ($LASTEXITCODE -ne 0) { Hata 'docker save başarısız.' }
+        # Windows'ta gzip yok; sıkıştırma da imajın içinde yapılır.
+        $env:IMAJ_AD = $ImajAd
+        docker run --rm -e IMAJ_AD -v "${Gecici}:/g" --entrypoint sh $Imaj `
+          -c 'gzip -c /g/imaj.tar > /g/$IMAJ_AD && rm /g/imaj.tar'
+        if ($LASTEXITCODE -ne 0) { Hata 'İmaj sıkıştırılamadı.' }
+        Copy-Item (Join-Path $Gecici $ImajAd) (Join-Path $ImajKlasor "$ImajAd.part")
+        Move-Item (Join-Path $ImajKlasor "$ImajAd.part") (Join-Path $ImajKlasor $ImajAd)
+      }
     }
+    $adet = @(Get-ChildItem -Path $Hedef -Filter 'n8n-yedek-*.enc').Count
+    Write-Host ''
+    Write-Host "[tamam] Yedek: $(Join-Path $Hedef $Ad) ($boyut)" -ForegroundColor Green
+    Write-Host "   Bu klasörde $adet yedek var."
   }
-
-  $boyut = '{0:N1} MB' -f ((Get-Item (Join-Path $Hedef $Ad)).Length / 1MB)
-  $adet = @(Get-ChildItem -Path $Hedef -Filter 'n8n-yedek-*.enc').Count
-  Write-Host ''
-  Write-Host "[tamam] Yedek: $(Join-Path $Hedef $Ad) ($boyut)" -ForegroundColor Green
-  Write-Host "   Bu klasörde $adet yedek var."
   Write-Host '   Geri yüklemek için parolanız gerekir — unutursanız yedek açılmaz.'
 }
 finally {
