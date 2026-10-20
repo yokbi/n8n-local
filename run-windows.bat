@@ -101,6 +101,25 @@ if /I "%~1"=="--ai" (
   )
 )
 
+REM ── 7) n8n hazir olana kadar bekle ────────────────────────────────────────
+REM "up -d" yalnizca konteyneri baslatir; n8n'in acilmasi 10-60 sn surer.
+REM Bu surede link baglanti hatasi ya da 404 verir, o yuzden editor yanit
+REM verene dek beklenir. (curl Windows 10 ve sonrasinda hazir gelir.)
+echo [bilgi] n8n'in acilmasi bekleniyor ^(ilk acilista 1 dakikayi bulabilir^)...
+set /a DENEME=0
+:bekle
+curl -fsS -o NUL --max-time 2 http://localhost:5678/ >nul 2>&1
+if not errorlevel 1 goto hazir
+set /a DENEME+=1
+if %DENEME% GEQ 90 (
+  echo [hata] n8n 3 dakika icinde acilmadi. Son kayitlar:
+  docker compose logs --tail 30 n8n
+  exit /b 1
+)
+ping -n 3 127.0.0.1 >nul
+goto bekle
+:hazir
+
 echo [tamam] n8n calisiyor.
 echo.
 echo   Tarayicida acin: http://localhost:5678

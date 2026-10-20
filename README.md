@@ -1112,7 +1112,21 @@ açmanız gerekir (§6'daki adımlar: compose'ta `"5678:5678"` +
 | Görevler, fiyat listesi, harcamalar, notlar | `local-files/*.json` (düz dosyalar, sizde) |
 | AI modelleri | Docker volume `ollama_data` |
 
-Yedek almak için:
+**Tek komutla tam yedek (Mac/Linux):**
+
+```bash
+./araclar/yedekle.sh                     # → yedekler/<tarih>/
+./araclar/yedekle.sh /Volumes/Disk/n8n   # harici diske
+```
+
+Volume'u, okunabilir `workflows.json`'ı, `local-files/`'ı, `.env`'i ve
+(sürüm başına bir kez) **n8n Docker imajının kendisini** yedekler — böylece
+indirme sunucusu bir gün kapansa bile n8n'i başka bir makinede ayağa
+kaldırabilirsiniz. n8n birkaç saniye durdurulup yeniden başlatılır. Geri
+yükleme adımları her yedeğin içindeki `GERI-YUKLE.txt` dosyasındadır.
+`yedekler/` klasörü `.env` kopyası içerdiği için git'e girmez.
+
+Elle yedek almak için:
 
 ```bash
 docker compose stop n8n

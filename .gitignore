@@ -8,3 +8,6 @@ local-files/*
 !local-files/yedek/
 local-files/yedek/*
 !local-files/yedek/.gitkeep
+
+# araclar/yedekle.sh çıktısı — .env kopyası içerir, asla commit edilmez.
+yedekler/

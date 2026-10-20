@@ -106,6 +106,25 @@ else
   docker compose up -d
 fi
 
+# ── 7) n8n hazır olana kadar bekle ────────────────────────────────────────
+# "up -d" yalnızca konteyneri başlatır; n8n'in açılması (veritabanı,
+# workflow'ların etkinleşmesi) 10-60 sn sürer. Bu sürede link bağlantı
+# hatası ya da 404 verir, o yüzden editör gerçekten yanıt verene dek beklenir.
+info "n8n'in açılması bekleniyor (ilk açılışta 1 dakikayı bulabilir)..."
+hazir=0
+for _ in $(seq 1 90); do
+  if curl -fsS -o /dev/null --max-time 2 http://localhost:5678/ 2>/dev/null; then
+    hazir=1
+    break
+  fi
+  sleep 2
+done
+if [[ $hazir -ne 1 ]]; then
+  err "n8n 3 dakika içinde açılmadı. Son kayıtlar:"
+  docker compose logs --tail 30 n8n
+  exit 1
+fi
+
 ok "n8n çalışıyor."
 echo ""
 echo "  Tarayıcıda açın: http://localhost:5678"
