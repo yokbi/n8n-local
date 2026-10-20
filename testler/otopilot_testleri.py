@@ -96,6 +96,9 @@ class SafMantik(unittest.TestCase):
         lim = op.claude_sonucu(1, json.dumps({"is_error": True, "result": "Claude AI usage limit reached|1760985600"}), "")
         self.assertTrue(lim["limit"])
         self.assertFalse(op.claude_sonucu(0, json.dumps({"result": "usage limit metni ama başarılı"}), "")["limit"])
+        uzun = "## Amaç\n" + "x" * 5000 + "\nSON"
+        self.assertTrue(op.claude_sonucu(0, json.dumps({"result": uzun}), "")["ozet"].startswith("## Amaç"),
+                        "uzun cevabın başı kesilmemeli (depo özeti)")
         tur = op.claude_sonucu(1, json.dumps({"subtype": "error_max_turns", "is_error": True}), "")
         self.assertTrue(tur["tur_bitti"])
         self.assertTrue(op.claude_sonucu(1, "", "Error: 529 overloaded")["gecici"])

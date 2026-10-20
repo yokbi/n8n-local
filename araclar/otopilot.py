@@ -323,7 +323,8 @@ def claude_sonucu(cikis_kodu: int, stdout: str, stderr: str) -> dict:
     ham = ozet + " " + (stderr or "")
     return {
         "basarili": not hatali,
-        "ozet": ozet[-3000:],
+        # Başı korunur: depo özeti ve PR açıklaması uzun olabilir; kısaltma kullanıldığı yerde yapılır.
+        "ozet": ozet[:12000],
         "limit": hatali and bool(LIMIT.search(ham)),
         "gecici": hatali and bool(GECICI.search(ham)),
         "kalici": hatali and bool(KALICI.search(ham)),
@@ -386,6 +387,9 @@ def ozet_istemi() -> str:
         "## Komutlar — kurulum, derleme, test, lint (tam ve çalışır hâlde)",
         "## Kurallar — kod stili, adlandırma, test yazma biçimi, dikkat edilecek tuzaklar",
         "CLAUDE.md'de zaten yazanları tekrarlama.",
+        "Yalnızca kodda doğruladığın şeyleri yaz; bir kuralın istisnası varsa belirt (ör. hangi adlarda Türkçe karakter var).",
+        "Zamanla değişen bilgileri yazma (test sayısı, sürüm, 'şu an' durumu).",
+        "Depodaki sorunları, hataları ya da yapılacak işleri listeleme: bu bir kural belgesi, yapılacaklar listesi değil.",
     ])
 
 
