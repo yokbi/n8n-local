@@ -2,14 +2,14 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # Şifreli tam yedek (Mac/Linux). Windows sürümü: araclar\yedekle.bat
 #
-#   ./araclar/yedekle.sh                    → iCloud Drive/n8n-yedek/ (yoksa ./yedekler/)
+#   ./araclar/yedekle.sh                    → Google Drive/n8n-yedek/ (yoksa ./yedekler/)
 #   ./araclar/yedekle.sh /Volumes/Disk/n8n  → başka bir klasör (harici disk vb.)
 #   ./araclar/yedekle.sh --imajsiz          → Docker imajını kaydetme
 #
 # Sonuç TEK bir dosyadır: n8n-yedek-<tarih>.enc — parolanızla AES-256 şifreli.
 # İçinde: n8n verisi (hesap, workflow'lar, şifreli credential'lar), okunabilir
 # workflows.json, local-files/ (görev, harcama, not…) ve .env (şifreleme
-# anahtarı). Parolayı bilmeyen açamaz; bu yüzden iCloud/Drive'da durabilir.
+# anahtarı). Parolayı bilmeyen açamaz; bu yüzden Google Drive'da durabilir.
 # PAROLAYI UNUTURSANIZ YEDEK AÇILMAZ — bir şifre yöneticisinde saklayın.
 #
 # Ayrıca sürüm başına bir kez: imaj/n8n-<sürüm>.tar.gz (n8n programının
@@ -40,12 +40,11 @@ fi
 cd "$(dirname "$0")/.."
 REPO="$(pwd)"
 
-ICLOUD="$HOME/Library/Mobile Documents/com~apple~CloudDocs"
+# shellcheck source=yedek-klasoru.sh
+. "$REPO/araclar/yedek-klasoru.sh"
 if [ -z "$HEDEF" ]; then
-  if [ -n "${N8N_YEDEK_KLASORU:-}" ]; then HEDEF="$N8N_YEDEK_KLASORU"
-  elif [ -d "$ICLOUD" ]; then HEDEF="$ICLOUD/n8n-yedek"
-  else HEDEF="$REPO/yedekler"
-  fi
+  HEDEF="$(varsayilan_yedek_klasoru "$REPO")"
+  [ "$HEDEF" = "$REPO/yedekler" ] && echo "⚠️  Google Drive bulunamadı — yedek bu bilgisayardaki ./yedekler klasörüne gidiyor."
   mkdir -p "$HEDEF"
 fi
 
@@ -127,14 +126,19 @@ fi
 bilgi "Paketleniyor ve şifreleniyor…"
 docker run --rm --user root -e YEDEK_PAROLA -e YEDEK_AD="$AD" \
   -v "$VOLUME":/veri:ro -v "$REPO/local-files":/lf:ro \
-  -v "$REPO/araclar":/araclar:ro -v "$GECICI":/g -v "$HEDEF":/hedef \
+  -v "$REPO/araclar":/araclar:ro -v "$GECICI":/g \
   --entrypoint sh "$IMAJ" -c '
     set -e
     tar czf /g/paket/n8n_data.tar.gz -C /veri .
     tar czf /g/paket/local-files.tar.gz --exclude=./yedek -C /lf .
     tar czf /g/paket.tar.gz -C /g/paket .
-    node /araclar/sifre.js sifrele /g/paket.tar.gz /hedef/$YEDEK_AD'
+    node /araclar/sifre.js sifrele /g/paket.tar.gz /g/$YEDEK_AD'
 yeniden_baslat
+
+# Docker bulut klasörüne (Google Drive) doğrudan yazmaz — orası Docker'a bağlanınca
+# sorun çıkarabiliyor. Şifreli dosyayı bilgisayarın kendisi kopyalar.
+cp "$GECICI/$AD" "$HEDEF/$AD.part"
+mv "$HEDEF/$AD.part" "$HEDEF/$AD"
 
 # 3) Docker imajı — sürüm başına bir kez yeterli.
 if [ "$IMAJ_DAHIL" = 1 ]; then

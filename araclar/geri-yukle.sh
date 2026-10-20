@@ -3,7 +3,7 @@
 # Şifreli yedeği bu bilgisayara geri yükler (Mac/Linux). Windows sürümü:
 # araclar\geri-yukle.bat
 #
-#   ./araclar/geri-yukle.sh                        → iCloud Drive/n8n-yedek/'teki en yeni yedek
+#   ./araclar/geri-yukle.sh                        → Google Drive/n8n-yedek/'teki en yeni yedek
 #   ./araclar/geri-yukle.sh yol/n8n-yedek-….enc    → belirli bir yedek
 #   ./araclar/geri-yukle.sh /Volumes/Disk/n8n      → o klasördeki en yeni yedek
 #   ./araclar/geri-yukle.sh --evet                 → "üzerine yazılsın mı?" sorusunu atla
@@ -39,12 +39,11 @@ fi
 cd "$(dirname "$0")/.."
 REPO="$(pwd)"
 
-ICLOUD="$HOME/Library/Mobile Documents/com~apple~CloudDocs"
+# shellcheck source=yedek-klasoru.sh
+. "$REPO/araclar/yedek-klasoru.sh"
 if [ -z "$KAYNAK" ]; then
-  if [ -n "${N8N_YEDEK_KLASORU:-}" ]; then KAYNAK="$N8N_YEDEK_KLASORU"
-  elif [ -d "$ICLOUD/n8n-yedek" ]; then KAYNAK="$ICLOUD/n8n-yedek"
-  else KAYNAK="$REPO/yedekler"
-  fi
+  KAYNAK="$(varsayilan_yedek_klasoru "$REPO")"
+  [ -d "$KAYNAK" ] || hata "Yedek klasörü yok: $KAYNAK — Google Drive kurulu ve oturum açık mı? Klasörü argüman olarak da verebilirsiniz."
 fi
 if [ -d "$KAYNAK" ]; then
   # Dosya adları tarihle başladığı için ada göre sıralamak = tarihe göre sıralamak.
@@ -85,7 +84,7 @@ GECICI="$(mktemp -d)"
 trap 'rm -rf "$GECICI"' EXIT
 
 # 2) Çöz ve aç — bu bilgisayardaki hiçbir şeye dokunmadan. Parola yanlışsa
-#    burada durur. (cp, iCloud'da henüz inmemiş dosyanın inmesini de sağlar.)
+#    burada durur. (cp, Drive'da henüz inmemiş dosyanın inmesini de sağlar.)
 bilgi "Yedek çözülüyor…"
 cp "$DOSYA" "$GECICI/yedek.enc"
 docker run --rm --user root -e YEDEK_PAROLA \
@@ -147,7 +146,8 @@ docker compose up -d >/dev/null 2>&1
 ADRES="$(docker compose port n8n 5678 2>/dev/null | sed 's/^127\.0\.0\.1:/localhost:/; s/^0\.0\.0\.0:/localhost:/')"
 ADRES="${ADRES:-localhost:5678}"
 for _ in $(seq 1 45); do
-  if curl -sf "http://$ADRES/healthz" >/dev/null 2>&1; then
+  # /healthz editörden önce hazır olur; panelin kendisi yanıt verene dek bekle.
+  if curl -sf --max-time 2 -o /dev/null "http://$ADRES/" 2>/dev/null; then
     echo
     echo "✅ Geri yükleme tamam → http://$ADRES (eski hesabınızla girin)"
     exit 0

@@ -3,7 +3,7 @@
 # Mac/Linux karşılığı araclar/yedekle.sh ile birebir aynı dosyayı üretir;
 # biri ile alınan yedek diğerinde geri yüklenebilir.
 #
-#   araclar\yedekle.bat                 → iCloudDrive\n8n-yedek\ (yoksa .\yedekler\)
+#   araclar\yedekle.bat                 → Google Drive\n8n-yedek\ (yoksa .\yedekler\)
 #   araclar\yedekle.bat D:\n8n-yedek    → başka bir klasör (harici disk vb.)
 #   araclar\yedekle.bat --imajsiz       → Docker imajını kaydetme
 #
@@ -42,13 +42,13 @@ if ($Hedef) {
 $Araclar = $PSScriptRoot
 $Repo = Split-Path -Parent $PSScriptRoot
 Set-Location $Repo
+. (Join-Path $PSScriptRoot 'yedek-klasoru.ps1')
 
 if (-not $Hedef) {
-  if ($env:N8N_YEDEK_KLASORU) { $Hedef = $env:N8N_YEDEK_KLASORU }
-  elseif ($env:USERPROFILE -and (Test-Path (Join-Path $env:USERPROFILE 'iCloudDrive'))) {
-    $Hedef = Join-Path (Join-Path $env:USERPROFILE 'iCloudDrive') 'n8n-yedek'
+  $Hedef = VarsayilanYedekKlasoru $Repo
+  if ($Hedef -eq (Join-Path $Repo 'yedekler')) {
+    Write-Host '[uyari] Google Drive bulunamadı — yedek bu bilgisayardaki .\yedekler klasörüne gidiyor.' -ForegroundColor Yellow
   }
-  else { $Hedef = Join-Path $Repo 'yedekler' }
 }
 New-Item -ItemType Directory -Force -Path $Hedef | Out-Null
 
@@ -135,13 +135,18 @@ try {
   $ic = 'set -e; tar czf /g/paket/n8n_data.tar.gz -C /veri .; ' +
         'tar czf /g/paket/local-files.tar.gz --exclude=./yedek -C /lf .; ' +
         'tar czf /g/paket.tar.gz -C /g/paket .; ' +
-        'node /araclar/sifre.js sifrele /g/paket.tar.gz /hedef/$YEDEK_AD'
+        'node /araclar/sifre.js sifrele /g/paket.tar.gz /g/$YEDEK_AD'
   docker run --rm --user root -e YEDEK_PAROLA -e YEDEK_AD `
     -v "${Volume}:/veri:ro" -v "$(Join-Path $Repo 'local-files'):/lf:ro" `
-    -v "${Araclar}:/araclar:ro" -v "${Gecici}:/g" -v "${Hedef}:/hedef" `
+    -v "${Araclar}:/araclar:ro" -v "${Gecici}:/g" `
     --entrypoint sh $Imaj -c $ic
   if ($LASTEXITCODE -ne 0) { Hata 'Paketleme/şifreleme başarısız.' }
   YenidenBaslat
+
+  # Docker bulut klasörüne (Google Drive) doğrudan yazmaz — G: sanal sürücüsü
+  # Docker'a bağlanamayabiliyor. Şifreli dosyayı Windows'un kendisi kopyalar.
+  Copy-Item (Join-Path $Gecici $Ad) (Join-Path $Hedef "$Ad.part")
+  Move-Item (Join-Path $Hedef "$Ad.part") (Join-Path $Hedef $Ad)
 
   # 3) Docker imajı — sürüm başına bir kez yeterli.
   if ($ImajDahil) {
@@ -156,9 +161,11 @@ try {
       if ($LASTEXITCODE -ne 0) { Hata 'docker save başarısız.' }
       # Windows'ta gzip yok; sıkıştırma da imajın içinde yapılır.
       $env:IMAJ_AD = $ImajAd
-      docker run --rm -e IMAJ_AD -v "${Gecici}:/g" -v "${ImajKlasor}:/i" --entrypoint sh $Imaj `
-        -c 'gzip -c /g/imaj.tar > /i/$IMAJ_AD.part && mv /i/$IMAJ_AD.part /i/$IMAJ_AD'
+      docker run --rm -e IMAJ_AD -v "${Gecici}:/g" --entrypoint sh $Imaj `
+        -c 'gzip -c /g/imaj.tar > /g/$IMAJ_AD && rm /g/imaj.tar'
       if ($LASTEXITCODE -ne 0) { Hata 'İmaj sıkıştırılamadı.' }
+      Copy-Item (Join-Path $Gecici $ImajAd) (Join-Path $ImajKlasor "$ImajAd.part")
+      Move-Item (Join-Path $ImajKlasor "$ImajAd.part") (Join-Path $ImajKlasor $ImajAd)
     }
   }
 

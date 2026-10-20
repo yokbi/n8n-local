@@ -1125,10 +1125,16 @@ açmanız gerekir (§6'daki adımlar: compose'ta `"5678:5678"` +
 
 Yedek **tek bir şifreli dosyadır** (`n8n-yedek-<tarih>.enc`, AES-256, sizin
 parolanızla). İçinde n8n verisi (hesap, workflow'lar, credential'lar),
-okunabilir `workflows.json`, `local-files/` ve `.env` vardır. Varsayılan
-hedef **iCloud Drive'daki `n8n-yedek` klasörüdür** (Windows'ta iCloud for
-Windows'un `iCloudDrive` klasörü); iCloud yoksa `./yedekler/`. Başka bir yer
-için klasörü argüman verin: `./araclar/yedekle.sh /Volumes/Disk/n8n`.
+okunabilir `workflows.json`, `local-files/` ve `.env` vardır.
+
+Varsayılan hedef **Google Drive'daki `n8n-yedek` klasörüdür**. Bunun için
+[Google Drive for Desktop](https://www.google.com/drive/download/) kurulu ve
+oturumu açık olmalı; betik Drive klasörünü kendisi bulur (Mac:
+`~/Library/CloudStorage/GoogleDrive-<hesap>/My Drive`, Windows: genelde
+`G:\My Drive`; Türkçe arayüzde `Drive'ım`). Drive bulunamazsa yedek
+`./yedekler/` klasörüne gider ve betik bunu söyler. Başka bir yer için
+klasörü argüman verin (`./araclar/yedekle.sh /Volumes/Disk/n8n`) ya da
+`N8N_YEDEK_KLASORU` ortam değişkenini ayarlayın.
 
 Şifreleme bilgisayardaki bir araçla değil n8n Docker imajının içinde yapılır;
 bu yüzden **Mac'te alınan yedek Windows'ta, Windows'ta alınan Mac'te açılır**.
