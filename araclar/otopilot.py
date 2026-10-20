@@ -32,6 +32,8 @@ yoksa yalnızca SİZİN açtığınız açık issue'lar; en eskiden başlayarak.
 Claude kullanım limiti (oturum limiti) koruması:
   • aynı anda tek Claude oturumu (workflow 28'in çalıştırıcısıyla ortak kilit),
   • her issue ayrı ve kısa bir oturum (tur ve süre sınırlı, bağlam birikmez),
+  • oturumların sabit yükü küçük: MCP/skill yüklenmez, yalnızca gereken araçlar;
+    depo bir kez özetlenir (CLAUDE.local.md), her oturum baştan keşfetmez,
   • 5 saatlik pencerede ve günde en fazla N oturum (OTO_PENCERE_MAX, OTO_GUNLUK_MAX),
   • limit dolarsa sıfırlanma saatine kadar bekler, aynı issue'dan sürer.
 
@@ -92,6 +94,11 @@ IZINLI = [
         "diff", "jq", "echo", "pwd", "mkdir", "touch", "cp", "mv", "test", "which",
     )],
 ]
+# Oturuma yüklenecek araçlar: tanımları her oturumda bağlama girer, gereksizleri yüklenmez.
+ARACLAR = "Read,Edit,Write,Glob,Grep,Bash,TodoWrite"
+OZET_DOSYASI = "CLAUDE.local.md"  # Claude Code her oturumda kendiliğinden okur
+OZET_YENILE = 20                   # ana dala bu kadar commit girince özet yenilenir
+
 YASAK = ["Bash(git push *)", "Bash(git remote *)", "Bash(git config *)", "Bash(gh *)"]
 
 
@@ -355,13 +362,28 @@ def issue_istemi(d: dict, ben: str = "") -> str:
         "---",
         "Bu issue'yu bu depoda çöz. Gözetimsiz çalışıyorsun; soru soramazsın.",
         "1. Yalnızca issue'nun istediğini yap. İlgisiz yeniden düzenleme, biçim değişikliği ya da bağımlılık güncellemesi yapma.",
-        "2. Önce ilgili kodu oku; mevcut yapıya ve stile uy. CLAUDE.md / CONTRIBUTING varsa kurallarına uy.",
+        f"2. {OZET_DOSYASI} dosyasındaki depo özetini kullan; depoyu baştan keşfetme, yalnızca işle ilgili dosyaları oku. "
+        "Mevcut yapıya ve stile uy; CLAUDE.md / CONTRIBUTING varsa kurallarına uy.",
         "3. Projenin test, lint ya da derleme komutu varsa çalıştır; değişikliğin bunları bozmasın. Uygunsa test ekle.",
         "4. Bitince değişiklikleri commit et (git add + git commit). git push yapma, PR açma, dal değiştirme: bunları çalıştırıcı yapar.",
         "5. Issue belirsiz, imkânsız ya da zaten yapılmışsa HİÇBİR dosyayı değiştirme; son mesajının ilk satırına \"YAPILAMADI: <kısa neden>\" yaz.",
         "6. Son mesajın, ne yaptığını anlatan en fazla 5 satırlık Türkçe özet olsun.",
     ]
     return "\n".join(satirlar)
+
+
+def ozet_istemi() -> str:
+    return "\n".join([
+        "Bu depoyu incele ve sonraki çalışma oturumlarının depoyu baştan keşfetmesine gerek kalmasın diye",
+        "kısa bir DEPO ÖZETİ yaz. Hiçbir dosyayı değiştirme. Yalnızca özeti döndür, başka açıklama ekleme.",
+        "En fazla 60 satır, Markdown, şu başlıklarla:",
+        "## Amaç — 1-2 cümle",
+        "## Yapı — önemli klasörler ve ne içerdikleri",
+        "## Önemli dosyalar — giriş noktaları, yapılandırma, ortak modüller",
+        "## Komutlar — kurulum, derleme, test, lint (tam ve çalışır hâlde)",
+        "## Kurallar — kod stili, adlandırma, test yazma biçimi, dikkat edilecek tuzaklar",
+        "CLAUDE.md'de zaten yazanları tekrarlama.",
+    ])
 
 
 def ci_istemi(no: int, kalanlar: list, log: str) -> str:
@@ -402,7 +424,9 @@ class Ayar:
         self.zaman_asimi = sayi("OTO_ZAMAN_ASIMI", 40)
         self.ci_bekle = sayi("OTO_CI_BEKLE", 30)
         self.ci_duzelt = sayi("OTO_CI_DUZELT", 1)
-        self.model = str(e.get("OTO_MODEL") or "").strip()
+        self.model = str(e.get("OTO_MODEL") or "opus").strip()
+        self.efor = str(e.get("OTO_EFOR") or "high").strip()
+        self.ozet = str(e.get("OTO_OZET") or "1").strip() != "0"
         self.butce = str(e.get("OTO_MAX_BUTCE") or "").strip()
         self.tam_yetki = str(e.get("OTO_TAM_YETKI") or "").strip() == "1"
         self.admin_merge = str(e.get("OTO_ADMIN_MERGE") or "").strip() == "1"
@@ -744,6 +768,9 @@ class Otopilot:
         self.durum["calisan"] = {"repo": repo, "no": no, "baslik": baslik, "baslama": iso(simdi()), "asama": "hazırlanıyor"}
         self.kaydet()
         klasor, ana = self.depo_hazirla(repo)
+        if not self.ozet_hazirla(repo, klasor, ana):
+            self.depoyu_temizle(klasor, ana)
+            return
         dal = dal_adi(no, baslik)
         git(["checkout", "-q", "-B", dal, f"origin/{ana}"], klasor)
         self.tg(f"🛠 {repo.split('/')[-1]}#{no} başladı: {kisalt(baslik, 80)}")
@@ -794,6 +821,37 @@ class Otopilot:
         self.depoyu_temizle(klasor, ana)
         return klasor, ana
 
+    def ozet_hazirla(self, repo: str, klasor: Path, ana: str) -> bool:
+        """Depo özeti (CLAUDE.local.md) yoksa ya da eskidiyse bir oturumda hazırlatır.
+        Yalnızca otopilotun klonunda durur, commit edilmez. Limitte False."""
+        if not self.ayar.ozet:
+            return True
+        dosya = klasor / OZET_DOSYASI
+        haric = klasor / ".git" / "info" / "exclude"
+        haric.parent.mkdir(parents=True, exist_ok=True)
+        satirlar = haric.read_text(encoding="utf-8").splitlines() if haric.exists() else []
+        if f"/{OZET_DOSYASI}" not in satirlar:   # git add -A ve git clean dokunmasın
+            haric.write_text("\n".join(satirlar + [f"/{OZET_DOSYASI}"]) + "\n", encoding="utf-8")
+        kayit = (self.durum.get("ozetler") or {}).get(repo) or {}
+        if dosya.exists() and kayit.get("sha"):
+            yeni = git(["rev-list", "--count", f"{kayit['sha']}..origin/{ana}"], klasor, kontrol=False).strip()
+            if yeni.isdigit() and int(yeni) < OZET_YENILE:
+                return True
+        self.asama("depo özeti hazırlanıyor")
+        s = self.claude(ozet_istemi(), klasor)
+        if s is None:
+            return False
+        self.depoyu_temizle(klasor, ana)  # özet oturumu bir şeyi değiştirdiyse geri al
+        if not s["basarili"] or len(s["ozet"]) < 40:
+            gunluge_yaz("depo özeti hazırlanamadı, özetsiz devam: " + kisalt(s["ozet"], 200))
+            return True
+        dosya.write_text("# Depo özeti (otopilot)\n\n" + s["ozet"][:6000] + "\n", encoding="utf-8")
+        self.durum.setdefault("ozetler", {})[repo] = {
+            "sha": git(["rev-parse", f"origin/{ana}"], klasor).strip(), "zaman": iso(simdi())}
+        self.kaydet()
+        self.tg(f"🗺 {repo.split('/')[-1]}: depo özeti hazırlandı; sonraki oturumlar depoyu baştan keşfetmeyecek.")
+        return True
+
     def depoyu_temizle(self, klasor: Path, ana: str) -> None:
         """Ana dala dön; yarım kalan her şeyi at (node_modules gibi yok sayılanlar kalır)."""
         git(["reset", "-q", "--hard"], klasor, kontrol=False)
@@ -812,9 +870,13 @@ class Otopilot:
         claude = shutil.which("claude")
         if not claude:
             raise Hata("Bu bilgisayarda `claude` komutu yok (Claude Code kurulu mu?)")
-        k = [claude, "-p", "--output-format", "json", "--max-turns", str(self.ayar.max_tur)]
+        k = [claude, "-p", "--output-format", "json", "--max-turns", str(self.ayar.max_tur),
+             # Her oturumun sabit yükünü küçült: MCP sunucuları, skill'ler ve kullanılmayan araç tanımları yüklenmez.
+             "--strict-mcp-config", "--disable-slash-commands", "--tools", ARACLAR]
         if self.ayar.model:
             k += ["--model", self.ayar.model]
+        if self.ayar.efor:
+            k += ["--effort", self.ayar.efor]
         if self.ayar.butce:
             k += ["--max-budget-usd", self.ayar.butce]
         if self.ayar.tam_yetki:

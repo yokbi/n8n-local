@@ -1308,12 +1308,15 @@ kopyalarınıza dokunulmaz.
 | Önlem | Nasıl |
 |---|---|
 | Her issue **ayrı ve kısa** bir oturum | `claude -p`, bağlam birikmez; tur (`OTO_MAX_TUR`, 60) ve süre (`OTO_ZAMAN_ASIMI`, 40 dk) sınırlı |
+| Oturumun sabit yükü küçük | MCP sunucuları ve skill'ler yüklenmez; yalnızca 7 araç (okuma, düzenleme, arama, Bash) |
+| Depo **bir kez** özetlenir | İlk issue'dan önce Claude depoyu inceleyip kısa bir özet yazar (yapı, önemli dosyalar, test/derleme komutları, kurallar). Özet `CLAUDE.local.md` olarak yalnızca otopilotun klonunda durur, deponuza commit edilmez; her oturum onu okuyup depoyu baştan keşfetmez. Ana dala 20 commit girince yenilenir |
 | Aynı anda **tek** Claude oturumu | Kilit dosyası; iş kuyruğunun çalıştırıcısı (workflow 28) da aynı kilidi bekler |
 | Kendi kotanız | 5 saatlik pencerede en fazla `OTO_PENCERE_MAX` (8), günde `OTO_GUNLUK_MAX` (25) oturum. Dolunca "⏸ … 15:40'ta devam" der ve bekler; kendi kullanımınıza pay kalır |
 | Limit dolarsa | Claude'un mesajındaki sıfırlanma saatini okur (bulamazsa 30 dk), o saate kadar bekler, **aynı issue'dan** sürer. Yarım iş atılır, kayıp olmaz |
 | Giriş/kredi sorunu | Otopilot duraklar ve Telegram'a yazar |
 
-Kotanızı daha az harcamak için `.env`'e `OTO_MODEL=sonnet` yazabilirsiniz.
+Varsayılan model **Opus, yüksek efor**. Kotanızı daha az harcamak için `.env`'e
+`OTO_MODEL=sonnet` ya da `OTO_EFOR=medium` yazabilirsiniz.
 
 ### 20.5 Ayarlar (`.env`, hepsi isteğe bağlı)
 
@@ -1322,7 +1325,8 @@ Kotanızı daha az harcamak için `.env`'e `OTO_MODEL=sonnet` yazabilirsiniz.
 | `OTO_MOD` | `pr` | `pr`: PR aç → CI → squash merge. `commit`: PR'sız, doğrudan ana dala commit (CI beklenmez) |
 | `OTO_PENCERE_MAX` · `OTO_GUNLUK_MAX` | 8 · 25 | 5 saatte / günde en fazla kaç Claude oturumu |
 | `OTO_MAX_TUR` · `OTO_ZAMAN_ASIMI` | 60 · 40 | Bir oturumda en fazla tur / dakika |
-| `OTO_MODEL` | Claude Code'unki | ör. `sonnet` |
+| `OTO_MODEL` · `OTO_EFOR` | `opus` · `high` | Model ve efor (`low`, `medium`, `high`, `xhigh`, `max`) |
+| `OTO_OZET` | `1` | `0`: depo özeti hazırlanmasın |
 | `OTO_CI_BEKLE` · `OTO_CI_DUZELT` | 30 · 1 | CI için en fazla dakika / kırık CI'ı düzeltme denemesi |
 | `OTO_ADMIN_MERGE` | boş | `1`: dal koruması onay istiyorsa `--admin` ile merge et (GitHub kendi PR'ınızı onaylamanıza izin vermez) |
 | `OTO_TAM_YETKI` | boş | `1`: Claude'a tüm araç izinlerini ver. Varsayılan: dosya düzenleme + yaygın derleme/test komutları; `git push` ve `gh` her zaman yasak (bunları otopilot yapar) |

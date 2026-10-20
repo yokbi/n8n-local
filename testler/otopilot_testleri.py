@@ -202,6 +202,8 @@ def bitir(sonuc, hata=False, kod=0):
                       "is_error": hata, "result": sonuc, "total_cost_usd": 0.25, "num_turns": 4})); sys.exit(kod)
 if mod == "limit":
     bitir("Claude AI usage limit reached|%d" % int(os.environ["SAHTE_LIMIT"]), True, 1)
+if "DEPO ÖZETİ" in istem:
+    bitir("## Amaç\nDeneme deposu.\n## Komutlar\n- test: yok")
 if mod == "yavas":
     time.sleep(60)
 if mod == "yapilamadi":
@@ -273,6 +275,7 @@ class TamDongu(unittest.TestCase):
     def otopilot(self, **ayar):
         a = op.Ayar()
         a.token, a.chat, a.klasor = "", "", self.tmp / "klonlar"
+        a.model, a.efor, a.ozet = "opus", "high", True
         a.mod, a.pencere_max, a.gunluk_max, a.ci_duzelt = "pr", 8, 25, 1
         for k, v in ayar.items():
             setattr(a, k, v)
@@ -297,14 +300,24 @@ class TamDongu(unittest.TestCase):
         self.assertIn("Closes #1", g["prs"][0]["body"])
         self.assertEqual(g["prs"][0]["head"], "oto/1-birinci-is")
         self.assertTrue(any(m.startswith("✅ proje#1") and "PR #100 merge edildi" in m for m, _ in o.mesajlar), o.mesajlar)
-        self.assertEqual(len(o.durum["oturumlar"]), 1)
+        self.assertEqual(len(o.durum["oturumlar"]), 2, "depo özeti + issue")
         self.assertIsNone(o.durum["calisan"])
         args = json.loads((self.tmp / "claude-args.json").read_text())
         self.assertIn("--allowedTools", args)
         self.assertIn("Bash(gh *)", args, "gh ve git push Claude'a yasak olmalı")
+        for bayrak in ("--strict-mcp-config", "--disable-slash-commands"):
+            self.assertIn(bayrak, args)
+        self.assertEqual(args[args.index("--tools") + 1], op.ARACLAR)
+        self.assertEqual(args[args.index("--model") + 1], "opus")
+        self.assertEqual(args[args.index("--effort") + 1], "high")
+        ozet = self.tmp / "klonlar" / "ben" / "proje" / "CLAUDE.local.md"
+        self.assertIn("Deneme deposu", ozet.read_text())
+        self.assertNotIn("CLAUDE.local.md", self.origin_dosyalari(), "özet depoya commit edilmemeli")
         # ikinci tur: ikinci issue, temiz ana daldan başlar
         o.dongu(tek=True)
         self.assertEqual(set(self.origin_dosyalari()), {"README.md", "issue-1.txt", "issue-2.txt"})
+        self.assertEqual(len(o.durum["oturumlar"]), 3, "özet bir kez hazırlanmalı")
+        self.assertTrue(ozet.exists(), "özet klonda kalmalı")
         # iş kalmadı → haber verir
         o.dongu(tek=True)
         self.assertTrue(o.mesajlar[-1][0].startswith("🏁"), o.mesajlar[-1])
@@ -373,7 +386,7 @@ class TamDongu(unittest.TestCase):
         g = self.gh()
         self.assertEqual(g["prs"][0]["state"], "MERGED")
         self.assertIn("duzeltildi.txt", self.origin_dosyalari())
-        self.assertEqual(len(o.durum["oturumlar"]), 2, "düzeltme ayrı bir oturum sayılır")
+        self.assertEqual(len(o.durum["oturumlar"]), 3, "özet + issue + ayrı düzeltme oturumu")
 
     def test_ci_duzelmezse_pr_acik_kalir(self):
         self.gh_yaz({**self.gh(), "ci": "duzeltilince"})
