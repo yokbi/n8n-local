@@ -1,0 +1,2 @@
+# Windows betikleri CRLF satır sonuyla kalmalı (cmd.exe LF ile sorun çıkarabilir).
+*.bat text eol=crlf

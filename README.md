@@ -1116,19 +1116,39 @@ açmanız gerekir (§6'daki adımlar: compose'ta `"5678:5678"` +
 | Görevler, fiyat listesi, harcamalar, notlar | `local-files/*.json` (düz dosyalar, sizde) |
 | AI modelleri | Docker volume `ollama_data` |
 
-**Tek komutla tam yedek (Mac/Linux):**
+### Şifreli tam yedek — Mac ve Windows arasında taşınabilir
 
-```bash
-./araclar/yedekle.sh                     # → yedekler/<tarih>/
-./araclar/yedekle.sh /Volumes/Disk/n8n   # harici diske
-```
+| | Mac / Linux | Windows |
+|---|---|---|
+| Yedek al | `./araclar/yedekle.sh` | `araclar\yedekle.bat` |
+| Geri yükle | `./araclar/geri-yukle.sh` | `araclar\geri-yukle.bat` |
 
-Volume'u, okunabilir `workflows.json`'ı, `local-files/`'ı, `.env`'i ve
-(sürüm başına bir kez) **n8n Docker imajının kendisini** yedekler — böylece
-indirme sunucusu bir gün kapansa bile n8n'i başka bir makinede ayağa
-kaldırabilirsiniz. n8n birkaç saniye durdurulup yeniden başlatılır. Geri
-yükleme adımları her yedeğin içindeki `GERI-YUKLE.txt` dosyasındadır.
-`yedekler/` klasörü `.env` kopyası içerdiği için git'e girmez.
+Yedek **tek bir şifreli dosyadır** (`n8n-yedek-<tarih>.enc`, AES-256, sizin
+parolanızla). İçinde n8n verisi (hesap, workflow'lar, credential'lar),
+okunabilir `workflows.json`, `local-files/` ve `.env` vardır. Varsayılan
+hedef **iCloud Drive'daki `n8n-yedek` klasörüdür** (Windows'ta iCloud for
+Windows'un `iCloudDrive` klasörü); iCloud yoksa `./yedekler/`. Başka bir yer
+için klasörü argüman verin: `./araclar/yedekle.sh /Volumes/Disk/n8n`.
+
+Şifreleme bilgisayardaki bir araçla değil n8n Docker imajının içinde yapılır;
+bu yüzden **Mac'te alınan yedek Windows'ta, Windows'ta alınan Mac'te açılır**.
+Dosya şifreli olduğu için bulutta durabilir — ama **parolayı unutursanız
+yedek açılmaz**, bir şifre yöneticisinde saklayın.
+
+Yedek klasörüne sürüm başına bir kez `imaj/n8n-<sürüm>.tar.gz` de konur:
+n8n programının kendisi. Geri yükleme önce bunu kullanır, yani indirme
+sunucusu bir gün kapansa bile n8n kurulabilir.
+
+**Yeni bir bilgisayara taşımak:** Docker Desktop'ı kurup açın → repoyu
+klonlayın (veya ZIP indirin) → geri yükleme betiğini çalıştırın, parolayı
+girin. Betik en yeni yedeği bulur, imajı yükler, `.env`'i ve verileri yerine
+koyar, n8n'i başlatır; aynı hesapla girersiniz. Makinede zaten n8n verisi
+varsa önce onay ister; farklı bir `.env` varsa `.env.onceki-<tarih>` olarak
+saklar.
+
+> Yedek alırken n8n birkaç saniye durdurulup yeniden başlatılır (veritabanı
+> tutarlı kopyalansın diye). Workflow 15'in gecelik `local-files` yedeğinden
+> farkı: bu, her şeyi içeren ve başka makineye taşınabilen yedektir.
 
 Elle yedek almak için:
 
