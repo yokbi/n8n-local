@@ -1309,7 +1309,7 @@ kopyalarınıza dokunulmaz.
 |---|---|
 | Her issue **ayrı ve kısa** bir oturum | `claude -p`, bağlam birikmez; tur (`OTO_MAX_TUR`, 60) ve süre (`OTO_ZAMAN_ASIMI`, 40 dk) sınırlı |
 | Oturumun sabit yükü küçük | Yalnızca gereken araçlar yüklenir (okuma, düzenleme, arama, Bash, web); alt ajan yok. MCP sunucuları yüklenmez (`OTO_MCP=1` ile açılır). Deponun `CLAUDE.md`'si, skill'leri ve hook'ları her zaman yüklenir |
-| Depo **bir kez** özetlenir | İlk issue'dan önce Claude depoyu inceleyip kısa bir özet yazar (yapı, önemli dosyalar, test/derleme komutları, kurallar). Özet `CLAUDE.local.md` olarak yalnızca otopilotun klonunda durur, deponuza commit edilmez; her oturum yönünü onunla bulur, depoyu baştan taramaz; ama değiştireceği dosyaları ve benzer örnekleri yine okur, özetle kod çelişirse koda uyar. Ana dala 10 commit girince yenilenir |
+| İsteğe bağlı: depo özeti (`OTO_OZET=1`) | İlk issue'dan önce Claude depoyu inceleyip kısa bir özet yazar (yapı, önemli dosyalar, test/derleme komutları, kurallar). Özet `CLAUDE.local.md` olarak yalnızca otopilotun klonunda durur, deponuza commit edilmez; her oturum yönünü onunla bulur, depoyu baştan taramaz; ama değiştireceği dosyaları ve benzer örnekleri yine okur, özetle kod çelişirse koda uyar. Ana dala 10 commit girince yenilenir. **Varsayılan kapalı:** bu depoda gerçek Opus ile ölçüldüğünde (aynı issue, 2 özetli + 2 özetsiz oturum) issue başına fark %7 civarındaydı, yani gürültü içinde; özetin kendisi ise bir oturum tutuyor. Çok büyük depolarda deneyin |
 | Aynı anda **tek** Claude oturumu | Kilit dosyası; iş kuyruğunun çalıştırıcısı (workflow 28) da aynı kilidi bekler |
 | Kendi kotanız | 5 saatlik pencerede en fazla `OTO_PENCERE_MAX` (8), günde `OTO_GUNLUK_MAX` (25) oturum. Dolunca "⏸ … 15:40'ta devam" der ve bekler; kendi kullanımınıza pay kalır |
 | Limit dolarsa | Claude'un mesajındaki sıfırlanma saatini okur (bulamazsa 30 dk), o saate kadar bekler, **aynı issue'dan** sürer. Yarım iş atılır, kayıp olmaz |
@@ -1326,7 +1326,7 @@ Varsayılan model **Opus, yüksek efor**. Kotanızı daha az harcamak için `.en
 | `OTO_PENCERE_MAX` · `OTO_GUNLUK_MAX` | 8 · 25 | 5 saatte / günde en fazla kaç Claude oturumu |
 | `OTO_MAX_TUR` · `OTO_ZAMAN_ASIMI` | 60 · 40 | Bir oturumda en fazla tur / dakika |
 | `OTO_MODEL` · `OTO_EFOR` | `opus` · `high` | Model ve efor (`low`, `medium`, `high`, `xhigh`, `max`) |
-| `OTO_OZET` | `1` | `0`: depo özeti hazırlanmasın |
+| `OTO_OZET` | boş | `1`: depo özeti hazırlansın (büyük depolar için; yukarıdaki ölçüme bakın) |
 | `OTO_MCP` | boş | `1`: Claude Code'a eklediğiniz MCP sunucuları otopilot oturumlarında da yüklensin |
 | `OTO_CI_BEKLE` · `OTO_CI_DUZELT` | 30 · 1 | CI için en fazla dakika / kırık CI'ı düzeltme denemesi |
 | `OTO_ADMIN_MERGE` | boş | `1`: dal koruması onay istiyorsa `--admin` ile merge et (GitHub kendi PR'ınızı onaylamanıza izin vermez) |

@@ -33,7 +33,7 @@ Claude kullanım limiti (oturum limiti) koruması:
   • aynı anda tek Claude oturumu (workflow 28'in çalıştırıcısıyla ortak kilit),
   • her issue ayrı ve kısa bir oturum (tur ve süre sınırlı, bağlam birikmez),
   • oturumların sabit yükü küçük: MCP yüklenmez, yalnızca gereken araçlar;
-    depo bir kez özetlenir (CLAUDE.local.md), her oturum baştan keşfetmez,
+    istenirse (OTO_OZET=1) depo bir kez özetlenir (CLAUDE.local.md),
   • 5 saatlik pencerede ve günde en fazla N oturum (OTO_PENCERE_MAX, OTO_GUNLUK_MAX),
   • limit dolarsa sıfırlanma saatine kadar bekler, aynı issue'dan sürer.
 
@@ -433,7 +433,9 @@ class Ayar:
         self.ci_duzelt = sayi("OTO_CI_DUZELT", 1)
         self.model = str(e.get("OTO_MODEL") or "opus").strip()
         self.efor = str(e.get("OTO_EFOR") or "high").strip()
-        self.ozet = str(e.get("OTO_OZET") or "1").strip() != "0"
+        # Depo özeti varsayılan kapalı: gerçek Opus ölçümünde (2+2 oturum) kazanç gürültü
+        # içinde kaldı, özetin kendisi ise bir oturum tutuyor. Büyük depolarda açılabilir.
+        self.ozet = str(e.get("OTO_OZET") or "0").strip() == "1"
         self.mcp = str(e.get("OTO_MCP") or "").strip() == "1"
         self.butce = str(e.get("OTO_MAX_BUTCE") or "").strip()
         self.tam_yetki = str(e.get("OTO_TAM_YETKI") or "").strip() == "1"
