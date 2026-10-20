@@ -41,6 +41,13 @@ services:
       # paylaşılan JSON dosyalarını birden fazla workflow (03 ve 05) yazdığı
       # için, sıraya alma "oku-değiştir-yaz" çakışmasında kayıt kaybını önler.
       - N8N_CONCURRENCY_PRODUCTION_LIMIT=1
+      # n8n 2.x varsayılanları bu kurulumu bozar, ikisi de bilerek açılıyor:
+      # • Code düğümleri $env okuyabilsin (Telegram token, model adı…);
+      #   kapalıyken her biri "access to env vars denied" hatası verir.
+      # • Dosya düğümleri ./local-files klasörüne (/files) erişebilsin;
+      #   varsayılan yalnızca ~/.n8n-files'tır.
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      - N8N_RESTRICT_FILE_ACCESS_TO=/files
       # Not: N8N_RUNNERS_ENABLED n8n 2.0'dan itibaren gereksiz (varsayılan
       # olarak açık). n8n 1.x'e geri dönerseniz şu satırı açın:
       # - N8N_RUNNERS_ENABLED=true
@@ -53,8 +60,20 @@ services:
       - HAVA_SEHIR=${HAVA_SEHIR:-}
       - HAVA_ENLEM=${HAVA_ENLEM:-}
       - HAVA_BOYLAM=${HAVA_BOYLAM:-}
-      # Yerel AI workflow'ları (12, 13, 14) hangi Ollama modelini kullansın.
+      # Yerel AI workflow'ları (04, 12, 13, 14, 27, 28) hangi Ollama'ya ve
+      # hangi modele gitsin. Boşsa aşağıdaki "ai" profilindeki konteyner.
+      # llm deposundaki yerelai ile kurulan Ollama için:
+      #   OLLAMA_URL=http://host.docker.internal:11434
+      - OLLAMA_URL=${OLLAMA_URL:-http://ollama:11434}
       - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen2.5:3b}
+      # Canlı hata analisti (workflow 27): analiz için ayrı model (ör. kendi
+      # eğittiğiniz), analizi kapatmak için OLAY_AI=0, Sentry yoklaması için token.
+      - OLAY_MODEL=${OLAY_MODEL:-}
+      - OLAY_AI=${OLAY_AI:-}
+      - SENTRY_TOKEN=${SENTRY_TOKEN:-}
+      # /webhook/olay, /webhook/olaylar ve /webhook/kuyruk için paylaşılan
+      # anahtar (x-webhook-anahtari başlığı). Boşsa anahtarsız kabul edilir.
+      - WEBHOOK_ANAHTARI=${WEBHOOK_ANAHTARI:-}
       # RSS özetinde (workflow 14) yerel AI kullanılsın mı: 1 = evet.
       - RSS_AI_OZET=${RSS_AI_OZET:-}
       # Workflow yedeği (workflow 15) için n8n panel API anahtarı — isteğe bağlı.
@@ -65,6 +84,12 @@ services:
       - GITHUB_KULLANICI=${GITHUB_KULLANICI:-}
       # LAN'dan http ile (IP adresiyle) erişecekseniz şu satırı açın:
       # - N8N_SECURE_COOKIE=false
+    # Bilgisayarın kendisindeki servislere (yerelai'nin kurduğu Ollama)
+    # host.docker.internal adıyla ulaşmak için. Docker Desktop'ta (Mac,
+    # Windows) zaten vardır; Linux'ta adı bu satır tanımlar, ama oradaki
+    # Ollama yalnızca 127.0.0.1'i dinlediği için "ai" profili daha kolaydır.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       # Tüm n8n verisi: SQLite veritabanı, workflow'lar, şifreli credential'lar.
       - n8n_data:/home/node/.n8n
