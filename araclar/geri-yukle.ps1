@@ -2,9 +2,9 @@
 # Şifreli yedeği bu bilgisayara geri yükler (Windows). Çalıştırmak için:
 # araclar\geri-yukle.bat — Mac'te alınan yedekler de aynen açılır.
 #
-#   araclar\geri-yukle.bat                       → iCloudDrive\n8n-yedek\'teki en yeni yedek
-#   araclar\geri-yukle.bat D:\n8n-yedek-….enc    → belirli bir yedek
-#   araclar\geri-yukle.bat D:\n8n-yedek          → o klasördeki en yeni yedek
+#   araclar\geri-yukle.bat                       → GitHub'daki n8n-yedek deposunun en yeni yedeği
+#   araclar\geri-yukle.bat E:\n8n-yedek          → o klasördeki en yeni yedek (USB)
+#   araclar\geri-yukle.bat E:\n8n-yedek-….enc    → belirli bir yedek
 #   araclar\geri-yukle.bat --evet                → "üzerine yazılsın mı?" sorusunu atla
 #
 # Yeni bilgisayarda: Docker Desktop'ı kurup açın, repoyu indirin, bu betiği
@@ -36,15 +36,14 @@ if ($Kaynak) {
 $Araclar = $PSScriptRoot
 $Repo = Split-Path -Parent $PSScriptRoot
 Set-Location $Repo
+. (Join-Path $PSScriptRoot 'yedek-deposu.ps1')
 
 if (-not $Kaynak) {
-  if ($env:N8N_YEDEK_KLASORU) { $Kaynak = $env:N8N_YEDEK_KLASORU }
-  elseif ($env:USERPROFILE -and (Test-Path (Join-Path (Join-Path $env:USERPROFILE 'iCloudDrive') 'n8n-yedek'))) {
-    $Kaynak = Join-Path (Join-Path $env:USERPROFILE 'iCloudDrive') 'n8n-yedek'
-  }
-  else { $Kaynak = Join-Path $Repo 'yedekler' }
+  DepoHazirla
+  $Dosya = DepoEnYeni
+  if (-not $Dosya) { Hata 'GitHub yedek deposunda henüz yedek yok — önce diğer makinede yedek alın.' }
 }
-if (Test-Path $Kaynak -PathType Container) {
+elseif (Test-Path $Kaynak -PathType Container) {
   # Dosya adları tarihle başladığı için ada göre sıralamak = tarihe göre sıralamak.
   $f = Get-ChildItem -Path $Kaynak -Filter 'n8n-yedek-*.enc' | Sort-Object Name | Select-Object -Last 1
   if (-not $f) { Hata "$Kaynak içinde n8n-yedek-*.enc bulunamadı." }
@@ -92,7 +91,7 @@ New-Item -ItemType Directory -Force -Path $Gecici | Out-Null
 
 try {
   # 2) Çöz ve aç — bu bilgisayardaki hiçbir şeye dokunmadan. Parola yanlışsa
-  #    burada durur. (Kopyalamak, iCloud'da inmemiş dosyanın inmesini de sağlar.)
+  #    burada durur.
   Bilgi 'Yedek çözülüyor...'
   Copy-Item $Dosya (Join-Path $Gecici 'yedek.enc')
   $env:YEDEK_PAROLA = $Parola
@@ -160,7 +159,8 @@ try {
   if (-not $Adres) { $Adres = 'localhost:5678' }
   for ($i = 0; $i -lt 45; $i++) {
     try {
-      Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 -Uri "http://$Adres/healthz" | Out-Null
+      # /healthz editörden önce hazır olur; panelin kendisi yanıt verene dek bekle.
+      Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 -Uri "http://$Adres/" | Out-Null
       Write-Host ''
       Write-Host "[tamam] Geri yükleme bitti -> http://$Adres (eski hesabınızla girin)" -ForegroundColor Green
       exit 0

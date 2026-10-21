@@ -3,15 +3,15 @@
 # Şifreli yedeği bu bilgisayara geri yükler (Mac/Linux). Windows sürümü:
 # araclar\geri-yukle.bat
 #
-#   ./araclar/geri-yukle.sh                        → iCloud Drive/n8n-yedek/'teki en yeni yedek
+#   ./araclar/geri-yukle.sh                        → GitHub'daki n8n-yedek deposunun en yeni yedeği
+#   ./araclar/geri-yukle.sh /Volumes/USB           → o klasördeki en yeni yedek
 #   ./araclar/geri-yukle.sh yol/n8n-yedek-….enc    → belirli bir yedek
-#   ./araclar/geri-yukle.sh /Volumes/Disk/n8n      → o klasördeki en yeni yedek
 #   ./araclar/geri-yukle.sh --evet                 → "üzerine yazılsın mı?" sorusunu atla
 #
 # Yeni bir bilgisayarda: Docker Desktop'ı kurup açın, repoyu klonlayın, bu
-# betiği çalıştırın. n8n imajı internetten değil, yedeğin yanındaki imaj/
-# klasöründen yüklenir (orada yoksa indirilir). Sonra aynı hesap, aynı
-# workflow'lar ve aynı veriyle http://localhost:5678 açılır.
+# betiği çalıştırın. n8n imajı makinede yoksa yedeğin yanındaki imaj/
+# klasöründen (USB yedeği), o da yoksa internetten yüklenir. Sonra aynı hesap,
+# aynı workflow'lar ve aynı veriyle http://localhost:5678 açılır.
 #
 # Bu bilgisayarda zaten n8n verisi varsa SİLİNİP yedekle değiştirilir (önce
 # sorulur). Mevcut .env farklıysa .env.onceki-<tarih> olarak saklanır.
@@ -23,7 +23,7 @@ KAYNAK=""
 for arg in "$@"; do
   case "$arg" in
     --evet) EVET=1 ;;
-    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) awk 'NR>2 && /^# ─/{exit} NR>2{sub(/^# ?/,""); print}' "$0"; exit 0 ;;
     *) KAYNAK="$arg" ;;
   esac
 done
@@ -39,14 +39,13 @@ fi
 cd "$(dirname "$0")/.."
 REPO="$(pwd)"
 
-ICLOUD="$HOME/Library/Mobile Documents/com~apple~CloudDocs"
+# shellcheck source=yedek-deposu.sh
+. "$REPO/araclar/yedek-deposu.sh"
 if [ -z "$KAYNAK" ]; then
-  if [ -n "${N8N_YEDEK_KLASORU:-}" ]; then KAYNAK="$N8N_YEDEK_KLASORU"
-  elif [ -d "$ICLOUD/n8n-yedek" ]; then KAYNAK="$ICLOUD/n8n-yedek"
-  else KAYNAK="$REPO/yedekler"
-  fi
-fi
-if [ -d "$KAYNAK" ]; then
+  depo_hazirla
+  DOSYA="$(depo_en_yeni)"
+  [ -n "$DOSYA" ] || hata "GitHub yedek deposunda henüz yedek yok — önce diğer makinede yedek alın."
+elif [ -d "$KAYNAK" ]; then
   # Dosya adları tarihle başladığı için ada göre sıralamak = tarihe göre sıralamak.
   DOSYA="$(ls "$KAYNAK"/n8n-yedek-*.enc 2>/dev/null | sort | tail -1 || true)"
   [ -n "$DOSYA" ] || hata "$KAYNAK içinde n8n-yedek-*.enc bulunamadı."
@@ -85,7 +84,7 @@ GECICI="$(mktemp -d)"
 trap 'rm -rf "$GECICI"' EXIT
 
 # 2) Çöz ve aç — bu bilgisayardaki hiçbir şeye dokunmadan. Parola yanlışsa
-#    burada durur. (cp, iCloud'da henüz inmemiş dosyanın inmesini de sağlar.)
+#    burada durur.
 bilgi "Yedek çözülüyor…"
 cp "$DOSYA" "$GECICI/yedek.enc"
 docker run --rm --user root -e YEDEK_PAROLA \
@@ -147,7 +146,8 @@ docker compose up -d >/dev/null 2>&1
 ADRES="$(docker compose port n8n 5678 2>/dev/null | sed 's/^127\.0\.0\.1:/localhost:/; s/^0\.0\.0\.0:/localhost:/')"
 ADRES="${ADRES:-localhost:5678}"
 for _ in $(seq 1 45); do
-  if curl -sf "http://$ADRES/healthz" >/dev/null 2>&1; then
+  # /healthz editörden önce hazır olur; panelin kendisi yanıt verene dek bekle.
+  if curl -sf --max-time 2 -o /dev/null "http://$ADRES/" 2>/dev/null; then
     echo
     echo "✅ Geri yükleme tamam → http://$ADRES (eski hesabınızla girin)"
     exit 0
