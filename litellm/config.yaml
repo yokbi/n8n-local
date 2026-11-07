@@ -1,0 +1,66 @@
+# LiteLLM yapılandırması: API ile çağrılan bütün modeller tek adreste.
+#   kapsayıcı içinden:   http://litellm:4000/v1
+#   bilgisayardan:       http://127.0.0.1:4000/v1   (anahtar: .env → LITELLM_ANAHTARI)
+#
+# Takma adlar SABİTTİR (kod onları kullanır); arkalarındaki gerçek model adları
+# .env'den gelir. docker-compose.yml, sağlayıcı önekini ekleyip LITELLM_*_MODEL
+# değişkenlerini kurar (ör. ollama_chat/qwen2.5:3b). "os.environ/AD" yazımı
+# LiteLLM'in değeri başlarken ortam değişkeninden okumasıdır.
+#
+# Anahtarı boş olan sağlayıcı (NVIDIA_API_KEY / GEMINI_API_KEY) kurulumu bozmaz:
+# o modele giden istek kimlik hatası alır ve LiteLLM aşağıdaki yedek zincirinde
+# sıradaki modele geçer. Zincirin sonu her zaman yerel Ollama'dır, yani Ollama
+# tek başına çalışıyorsa her takma ad bir cevap üretir.
+#
+# Mevcut workflow'lar (04, 12, 13, 14, 27) Ollama'ya doğrudan gider; bu dosya
+# yalnızca yeni kodu (araclar/model_istemci.py, ajan çalıştırıcısı) etkiler.
+
+model_list:
+  # Özet, sınıflandırma, maddeleme — küçük yerel model
+  - model_name: yerel-hizli
+    litellm_params:
+      model: os.environ/LITELLM_YEREL_HIZLI_MODEL
+      api_base: os.environ/LITELLM_OLLAMA_URL
+
+  # Basit kod, çevrimdışı yedek — yerel kod modeli
+  - model_name: yerel-kod
+    litellm_params:
+      model: os.environ/LITELLM_YEREL_KOD_MODEL
+      api_base: os.environ/LITELLM_OLLAMA_URL
+
+  # Basit ve orta kod — Nvidia API (build.nvidia.com)
+  - model_name: nvidia-kod
+    litellm_params:
+      model: os.environ/LITELLM_NVIDIA_KOD_MODEL
+      api_key: os.environ/NVIDIA_API_KEY
+      # Dakikalık istek sınırı (.env → NVIDIA_RPM). Yarın doğrula: LiteLLM sayıyı
+      # ortam değişkeninden okumazsa buraya doğrudan sayı yazın (rpm: 40).
+      rpm: os.environ/NVIDIA_RPM
+
+  # Uzun metin özeti, yedek — Gemini API ücretsiz katmanı (Google AI Studio)
+  - model_name: gemini-hizli
+    litellm_params:
+      model: os.environ/LITELLM_GEMINI_API_MODEL
+      api_key: os.environ/GEMINI_API_KEY
+      rpm: os.environ/GEMINI_RPM
+
+litellm_settings:
+  # Bir model hata verirse (anahtar yok, limit, kapalı) sıradakine geçilir.
+  fallbacks:
+    - nvidia-kod: ["gemini-hizli", "yerel-kod"]
+    - gemini-hizli: ["yerel-hizli"]
+  num_retries: 1
+  request_timeout: 300
+  # Gizlilik: istek/cevap içerikleri dışarıya (telemetri, log servisi) gitmez.
+  telemetry: false
+  drop_params: true
+
+router_settings:
+  # rpm sınırına uyulsun: sınırdaki modele istek gönderilmez, yedeğe geçilir.
+  enable_pre_call_checks: true
+
+general_settings:
+  # Ana anahtar .env → LITELLM_ANAHTARI (docker-compose.yml LITELLM_MASTER_KEY yapar).
+  master_key: os.environ/LITELLM_MASTER_KEY
+  # Veritabanı yok: tek kişilik kullanımda sanal anahtar / harcama tablosu gerekmez.
+  disable_spend_logs: true
