@@ -1705,15 +1705,18 @@ console.log('28 — İş kuyruğu');
   const planKod = kodu(d28, 'Planlanacak mı?');
   const isleKod = kodu(d28, 'Planı İşle');
   const tgKod = kodu(d28, "Telegram'a mı? (Kuyruk)");
-  const calis = (giris, kayit, { ai = null, env = {} } = {}) => {
+  // turler: Türleri Çıkar düğümünün çıktısı ({data: {kurallar}} ya da {error}); verilmezse dosya yok.
+  const calis = (giris, kayit, { ai = null, env = {}, turler } = {}) => {
     const ist = calistir(alKod, { girdi: [giris], env })[0].json;
     const okuma = kayit === undefined
       ? { 'Kuyruğu Oku': [{ error: { message: 'ENOENT' } }], 'Kuyruğu Çıkar': [{ error: { message: 'ENOENT' } }] }
       : { 'Kuyruğu Oku': [{}], 'Kuyruğu Çıkar': [{ data: kayit }] };
-    const yap = calistir(yapKod, { dugumler: { 'İsteği Al (Kuyruk)': [ist], ...okuma }, girdi: [okuma['Kuyruğu Çıkar'][0]], env })[0].json;
+    const turDugum = { 'Türleri Oku': [{}],
+      'Türleri Çıkar': [turler || { error: { message: "This operation expects the node's input data to contain a binary file" } }] };
+    const yap = calistir(yapKod, { dugumler: { 'İsteği Al (Kuyruk)': [ist], ...okuma }, girdi: [turDugum['Türleri Çıkar'][0]], env })[0].json;
     const plan = calistir(planKod, { girdi: [yap], env })[0].json;
     const yanit = plan.bos ? plan : (ai ? ai(plan) : { error: { message: 'ECONNREFUSED' } });
-    const son = calistir(isleKod, { dugumler: { 'İşlemi Yap': [yap] }, girdi: [yanit], env })[0].json;
+    const son = calistir(isleKod, { dugumler: { 'İşlemi Yap': [yap], ...turDugum }, girdi: [yanit], env })[0].json;
     const tg = calistir(tgKod, { girdi: [son], env: { TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: '42', ...env } });
     return { ist, yap, plan, son, tg };
   };
@@ -1819,6 +1822,198 @@ console.log('28 — İş kuyruğu');
         'Kuyruğu Çıkar': [{ error: { message: 'Unexpected token' } }] }, girdi: [{}] });
     } catch (e) { atti = /is-kuyrugu\.json okunamadı/.test(e.message); }
     if (!atti) throw new Error('durmadı');
+  });
+
+  // ── İş türü (tur) ve çok ajanlı çalıştırıcı ──
+  const ornekTurler = { data: JSON.parse(fs.readFileSync('local-files/turler.ornek.json', 'utf8')) };
+  const aiCevap = (o) => () => ({ message: { content: JSON.stringify(o) } });
+  const turlu = { baslik: 'Kurulum', maddeler: [
+    { metin: "README'ye kurulum bölümü ekle", tur: 'kod' },
+    { metin: 'Giriş akışının yapısını belirle', tur: 'plan' },
+    { metin: 'Bağlantıyı ekle', tur: 'uydurma' }], kabul: ['README güncel'] };
+  dene('tur: /is tur=kucuk-kod proje: … → açık tür model ve kuraldan önce gelir', () => {
+    const r = calis({ chat_id: '42', islem: 'is', metin: 'tur=kucuk-kod web-app: README ve giriş' }, undefined,
+      { ai: aiCevap(turlu), turler: ornekTurler });
+    const is = r.son.durum.isler[0];
+    esit(is.proje, 'web-app'); esit(r.plan.mesajlar[1].content, 'README ve giriş');
+    esit(is.maddeler.map((m) => m.tur).join(), 'kucuk-kod,kucuk-kod,kucuk-kod');
+    esit(is.maddeler[0].tur_kaynagi, 'acik'); esit(is.tur, 'kucuk-kod');
+    if (!r.son.mesaj.includes('1. [kucuk-kod] README')) throw new Error(r.son.mesaj);
+    esit(r.son.yanit.turler.join(), 'kucuk-kod,kucuk-kod,kucuk-kod');
+    esit(calis({ chat_id: '42', islem: 'is', metin: 'tür=plan api: x' }, undefined).son.durum.isler[0].maddeler[0].tur, 'plan', '"tür=" de olmalı');
+  });
+  dene('tur: geçersiz açık tür → kod + uyarı', () => {
+    const r = calis({ chat_id: '42', islem: 'is', metin: 'tur=buyuk web: bir şey yap' }, undefined, { ai: aiCevap(turlu), turler: ornekTurler });
+    esit(r.son.durum.isler[0].proje, 'web');
+    esit(r.son.durum.isler[0].maddeler.map((m) => m.tur).join(), 'kod,kod,kod');
+    if (!r.son.mesaj.includes('Bilinmeyen tür "buyuk"')) throw new Error(r.son.mesaj);
+  });
+  dene('tur: kural (turler.json) > model > geçersiz → kod', () => {
+    const r = calis({ chat_id: '42', islem: 'is', metin: 'web: kurulum' }, undefined, { ai: aiCevap(turlu), turler: ornekTurler });
+    const m = r.son.durum.isler[0].maddeler;
+    esit(m.map((x) => x.tur).join(), 'kucuk-kod,plan,kod');
+    esit(m.map((x) => x.tur_kaynagi).join(), 'kural,model,varsayilan');
+    esit(r.son.durum.isler[0].tur, undefined, 'açık tür yoksa plan düzeyinde tür yazılmaz');
+  });
+  dene('tur: anahtar kelimeler Türkçe karakter / büyük harf bağımsız, sözcük başında', () => {
+    const kurallar = { data: { kurallar: [{ tur: 'ozet', kelimeler: ['özetle', 'logs'] }, { tur: 'magaza', kelimeler: ['GOOGLE PLAY'] },
+      { tur: 'gecersiz', kelimeler: ['ekle'] }] } };
+    const maddeler = ['LOGLARI ÖZETLE', 'Google Play yorumlarına cevap yaz', 'login sayfasını düzelt', 'yeni buton ekle'];
+    const r = calis({ chat_id: '42', islem: 'is', metin: 'web: x' }, undefined, { ai: aiCevap({ baslik: 'b', maddeler }), turler: kurallar });
+    esit(r.son.durum.isler[0].maddeler.map((x) => x.tur).join(), 'ozet,magaza,kod,kod', '"logs" login\'i, geçersiz kural "ekle"yi tutmamalı');
+    const o = calis({ chat_id: '42', islem: 'is', metin: 'web: x' }, undefined, { ai: aiCevap({ baslik: 'b', maddeler: ['Logları özetle'] }), turler: ornekTurler });
+    esit(o.son.durum.isler[0].maddeler[0].tur, 'ozet');
+  });
+  dene('tur: model tür yazmadıysa (eski düz metin) → kod; "turler" dizisi de okunur; AI yoksa kural yine uygulanır', () => {
+    const r = calis({ chat_id: '42', islem: 'is', metin: 'web: x' }, undefined, { ai: aiCevap(plan) });
+    esit(r.son.durum.isler[0].maddeler.map((m) => m.tur).join(), 'kod,kod');
+    const d = calis({ chat_id: '42', islem: 'is', metin: 'web: x' }, undefined, { ai: aiCevap({ baslik: 'b', maddeler: ['A', 'B'], turler: ['arastirma', 'xx'] }) });
+    esit(d.son.durum.isler[0].maddeler.map((m) => m.tur).join(), 'arastirma,kod');
+    const y = calis({ chat_id: '42', islem: 'is', metin: "web: README'deki yazım hatasını düzelt" }, undefined, { turler: ornekTurler });
+    esit(y.son.durum.isler[0].maddeler[0].tur, 'kucuk-kod');
+    if (!r.plan.mesajlar[0].content.includes('"kucuk-kod"') || !r.plan.mesajlar[0].content.includes('"magaza"')) throw new Error('istemde türler yok');
+  });
+  dene('tur: turler.json bozuk → kurallar atlanır, uyarı; iş yine eklenir', () => {
+    const r = calis({ chat_id: '42', islem: 'is', metin: 'web: README düzelt' }, undefined, { turler: { error: { message: 'Unexpected token } in JSON' } } });
+    esit(r.son.durum.isler[0].maddeler[0].tur, 'kod');
+    if (!r.son.mesaj.includes('turler.json okunamadı')) throw new Error(r.son.mesaj);
+  });
+  dene('al: tur ve kabul döner; eski kayıtlar (tur yok / tur sayısı) kod sayılır', () => {
+    const a = calis(webhook({ islem: 'al' }), planli());
+    esit(a.son.yanit.is.tur, 'kod'); esit(a.son.yanit.is.kabul.join(), 'Testler geçer');
+    if (!a.son.yanit.is.kart.includes('Tür: kod')) throw new Error(a.son.yanit.is.kart);
+    const eski = { sonId: 2, isler: [
+      { id: 1, durum: 'bitti', baslik: 'Eski', maddeler: [{ no: 1, metin: 'X', durum: 'bitti', tur: 3 }] },
+      { id: 2, durum: 'bekliyor', baslik: 'Kart', kart: 'K' }] };
+    const k = calis(webhook({ islem: 'al' }), eski);
+    esit(k.son.yanit.is.id, 2); esit(k.son.yanit.is.tur, 'kod'); esit(k.son.yanit.is.kabul, undefined, 'kartta kabul yok');
+    const l = calis({ islem: 'liste', chat_id: '42' }, eski);
+    esit(l.son.yanit.isler.map((x) => x.tur).join(), 'kod,kod');
+    const p = calis({ chat_id: '42', islem: 'is', metin: 'tur=ozet web: loglar' }, undefined).son.durum;
+    esit(calis(webhook({ islem: 'al' }), p).son.yanit.is.tur, 'ozet');
+  });
+  const tamSonuc = (ek) => ({ islem: 'sonuc', id: 1, madde: 1, basarili: true, ozet: 'README güncellendi', tur: 'kod', ajan: 'codex',
+    yedege_gecildi: true, dal: 'oto/is-1', test: { durum: 'gecti', ozet: '12 test' },
+    inceleme: { karar: 'onay', ozet: 'Temiz değişiklik', notlar: [], inceleyen: 'claude', kismi: false }, kullanici_incelemesi: false, ...ek });
+  const kucukPlan = () => calis({ chat_id: '42', islem: 'is', metin: 'tur=kucuk-kod web: iki adım' }, undefined,
+    { ai: aiCevap({ baslik: 'İki adım', maddeler: ['Birinci', 'İkinci'] }) }).son.durum;
+  dene('sonuc: yeni alanlar maddede saklanır; kartta tür, ajan, yedek, test, inceleme, dal, yükseltme', () => {
+    const a = calis(webhook({ islem: 'al' }), kucukPlan());
+    const s = calis(webhook(tamSonuc()), a.son.durum);
+    const m = s.son.durum.isler[0].maddeler[0];
+    esit(m.durum, 'bitti'); esit(m.tur, 'kod'); esit(m.ajan, 'codex'); esit(m.yedege_gecildi, true); esit(m.dal, 'oto/is-1');
+    esit(m.test.durum, 'gecti'); esit(m.inceleme.inceleyen, 'claude'); esit(s.son.durum.isler[0].dal, 'oto/is-1');
+    const t = s.tg[0].json.text;
+    for (const p of ['Tür: kod', 'Ajan: codex (yedek ajana geçildi)', 'Test: ✅ geçti', 'İnceleme: 👍 onay (claude) — Temiz değişiklik',
+      'Dal: oto/is-1', '🔼 Tür değişti: kucuk-kod → kod']) if (!t.includes(p)) throw new Error(p + ' yok: ' + t);
+    esit(s.son.durum.isler[0].maddeler[1].tur, 'kucuk-kod', 'sonraki maddenin türü değişmez');
+    const l = calis({ islem: 'liste', chat_id: '42' }, s.son.durum);
+    if (!l.son.mesaj.includes('· kucuk-kod · son ajan: codex')) throw new Error(l.son.mesaj);
+    esit(l.son.yanit.isler[0].ajan, 'codex');
+  });
+  dene('sonuc: eski çalıştırıcının sayısal "tur"u tur sayısıdır, türü bozmaz', () => {
+    const a = calis(webhook({ islem: 'al' }), kucukPlan());
+    const s = calis(webhook({ islem: 'sonuc', id: 1, madde: 1, basarili: true, ozet: 'ok', tur: 7 }), a.son.durum);
+    const m = s.son.durum.isler[0].maddeler[0];
+    esit(m.tur, 'kucuk-kod'); esit(m.tur_sayisi, 7);
+    if (!s.tg[0].json.text.includes('· 7 tur') || s.tg[0].json.text.includes('Ajan:')) throw new Error(s.tg[0].json.text);
+  });
+  const incelemede = () => {
+    const a = calis(webhook({ islem: 'al' }), kucukPlan());
+    return calis(webhook(tamSonuc({ basarili: false, kullanici_incelemesi: true,
+      inceleme: { karar: 'duzelt', ozet: 'Eksik test', notlar: ['a.js:3 — test yok'], inceleyen: 'claude', kismi: true } })), a.son.durum);
+  };
+  dene('sonuc kullanici_incelemesi → madde "inceleme", plan durur, Telegram karar sorar', () => {
+    const r = incelemede();
+    const is = r.son.durum.isler[0];
+    esit(is.maddeler[0].durum, 'inceleme'); esit(is.durum, 'inceleme');
+    const t = r.tg[0].json.text;
+    for (const p of ['🔍', 'kararınızı bekliyor', '/incele 1 onay', '/incele 1 reddet', '/incele 1 duzelt <not>', 'a.js:3 — test yok', 'kısmi inceleme'])
+      if (!t.includes(p)) throw new Error(p + ' yok: ' + t);
+    esit(calis(webhook({ islem: 'al' }), r.son.durum).son.yanit.is, null, 'incelemedeki plan verilmemeli');
+    const l = calis({ islem: 'liste', chat_id: '42' }, r.son.durum);
+    if (!l.son.mesaj.includes('🔍 #1') || !l.son.mesaj.includes('/incele <no>')) throw new Error(l.son.mesaj);
+    const d = calis({ islem: 'devam', chat_id: '42', id: 1 }, r.son.durum);
+    esit(d.son.yanitKodu, 409); if (!d.son.mesaj.includes('/incele 1 onay')) throw new Error(d.son.mesaj);
+  });
+  dene('incele onay → madde biter, plan sıradaki maddeyle sürer', () => {
+    const o = calis({ islem: 'incele', chat_id: '42', id: 1, karar: 'onay' }, incelemede().son.durum);
+    const is = o.son.durum.isler[0];
+    esit(is.maddeler[0].durum, 'bitti'); esit(is.durum, 'bekliyor'); esit(is.maddeler[0].kullanici_karari.karar, 'onay');
+    if (!o.tg[0].json.text.includes('👍')) throw new Error(o.tg[0].json.text);
+    esit(calis(webhook({ islem: 'al' }), o.son.durum).son.yanit.is.madde, 2);
+  });
+  dene('incele reddet → madde başarısız, plan durur; /isdevam aynı maddeden sürdürür', () => {
+    const r = calis({ islem: 'incele', chat_id: '42', id: 1, karar: 'reddet', not: 'yanlış yaklaşım' }, incelemede().son.durum);
+    const is = r.son.durum.isler[0];
+    esit(is.maddeler[0].durum, 'hata'); esit(is.durum, 'durdu');
+    if (!r.tg[0].json.text.includes('/isdevam 1') || !r.tg[0].json.text.includes('dal korunuyor: oto/is-1')) throw new Error(r.tg[0].json.text);
+    const d = calis({ islem: 'devam', chat_id: '42', id: 1 }, r.son.durum);
+    esit(calis(webhook({ islem: 'al' }), d.son.durum).son.yanit.is.madde, 1);
+  });
+  dene('incele duzelt → madde notla yeniden sıraya, kartta "Kullanıcı notu"', () => {
+    const r = calis({ islem: 'incele', chat_id: '42', id: 1, karar: 'düzelt', not: 'hata mesajını Türkçe yap' }, incelemede().son.durum);
+    esit(r.son.durum.isler[0].maddeler[0].durum, 'bekliyor'); esit(r.son.durum.isler[0].durum, 'bekliyor');
+    const a = calis(webhook({ islem: 'al' }), r.son.durum).son.yanit.is;
+    esit(a.madde, 1);
+    for (const p of ['Kullanıcı notu: hata mesajını Türkçe yap', 'İnceleme notu: a.js:3 — test yok', 'Önceki deneme:'])
+      if (!a.kart.includes(p)) throw new Error(p + ' yok: ' + a.kart);
+    // Hazır kart (ekle) için not kartın sonuna eklenir.
+    const kart = { sonId: 1, isler: [{ id: 1, durum: 'inceleme', baslik: 'K', kart: '# Kart', chat_id: '42' }] };
+    const k = calis({ islem: 'incele', chat_id: '42', id: 1, karar: 'duzelt', not: 'logu da ekle' }, kart);
+    esit(k.son.durum.isler[0].kart, '# Kart\n\nKullanıcı notu: logu da ekle'); esit(k.son.durum.isler[0].durum, 'bekliyor');
+  });
+  dene('incele: incelemede olmayan iş 409, yanlış karar / notsuz duzelt 400, olmayan iş 404', () => {
+    esit(calis({ islem: 'incele', chat_id: '42', id: 1, karar: 'onay' }, kucukPlan()).son.yanitKodu, 409);
+    const d = incelemede().son.durum;
+    esit(calis({ islem: 'incele', chat_id: '42', id: 1, karar: 'belki' }, d).son.yanitKodu, 400);
+    const n = calis({ islem: 'incele', chat_id: '42', id: 1, karar: 'duzelt' }, d);
+    esit(n.son.yanitKodu, 400); esit(n.son.yazilsin, false);
+    esit(calis({ islem: 'incele', chat_id: '42', id: 9, karar: 'onay' }, d).son.yanitKodu, 404);
+  });
+  dene('pr: yalnızca dalı olan iş; komut kuyruğa bir kez girer', () => {
+    const y = calis({ islem: 'pr', chat_id: '42', id: 1 }, kucukPlan());
+    esit(y.son.yanitKodu, 409); esit(y.son.yazilsin, false);
+    if (!y.tg[0].json.text.includes('dal yok')) throw new Error(y.tg[0].json.text);
+    const a = calis(webhook({ islem: 'al' }), kucukPlan());
+    const s = calis(webhook(tamSonuc()), a.son.durum);
+    if (!s.tg[0].json.text.includes('Dal: oto/is-1')) throw new Error(s.tg[0].json.text);
+    const p = calis({ islem: 'pr', chat_id: '42', id: 1 }, s.son.durum);
+    esit(p.son.yazilsin, true);
+    esit(p.son.durum.komutlar.length, 1); esit(p.son.durum.komutlar[0].tip, 'pr'); esit(p.son.durum.komutlar[0].id, 1);
+    esit(p.son.durum.komutlar[0].dal, 'oto/is-1');
+    if (!p.tg[0].json.text.includes('📤 #1')) throw new Error(p.tg[0].json.text);
+    esit(calis({ islem: 'pr', chat_id: '42', id: 1 }, p.son.durum).son.durum.komutlar.length, 1, 'aynı PR iki kez kuyruğa girmemeli');
+    esit(calis({ islem: 'pr', chat_id: '42', id: 5 }, p.son.durum).son.yanitKodu, 404);
+  });
+  dene('komutlar: bekleyenleri döndürür ve siler (bir kez); boşsa dosya yazılmaz', () => {
+    const d = { sonId: 1, isler: [{ id: 1, durum: 'bitti', baslik: 'A', kart: 'K', dal: 'oto/is-1' }], komutlar: [{ tip: 'pr', id: 1 }] };
+    const k = calis(webhook({ islem: 'komutlar' }), d);
+    esit(JSON.stringify(k.son.yanit.komutlar.map((x) => ({ tip: x.tip, id: x.id }))), '[{"tip":"pr","id":1}]');
+    esit(k.son.yazilsin, true); esit(k.son.durum.komutlar.length, 0); esit(k.tg.length, 0);
+    const iki = calis(webhook({ islem: 'komutlar' }), k.son.durum);
+    esit(iki.son.yanit.komutlar.length, 0); esit(iki.son.yazilsin, false);
+    esit(calis(webhook({ islem: 'komutlar' }, { 'x-webhook-anahtari': 'x' }), d, { env: { WEBHOOK_ANAHTARI: 'k' } }).son.yanitKodu, 401);
+  });
+  dene('pr_sonuc: bağlantı ya da hata işi açan sohbete gider', () => {
+    const d = { sonId: 1, isler: [{ id: 7, durum: 'bitti', baslik: 'Kurulum', proje: 'web', kart: 'K', chat_id: '42', dal: 'oto/is-7' }] };
+    const u = calis(webhook({ islem: 'pr_sonuc', id: 7, url: 'https://github.com/x/web/pull/3' }), d);
+    esit(u.tg.length, 1); esit(u.tg[0].json.chat_id, '42'); esit(u.son.durum.isler[0].pr, 'https://github.com/x/web/pull/3');
+    if (!u.tg[0].json.text.includes('🔗 #7 [web] Kurulum') || !u.tg[0].json.text.includes('https://github.com/x/web/pull/3')) throw new Error(u.tg[0].json.text);
+    const h = calis(webhook({ islem: 'pr_sonuc', id: 7, hata: 'gh: not logged in' }), d);
+    if (!h.tg[0].json.text.includes('❌ #7 [web] Kurulum için PR açılamadı: gh: not logged in')) throw new Error(h.tg[0].json.text);
+    esit(calis(webhook({ islem: 'pr_sonuc', id: 99, hata: 'x' }), d).tg[0].json.chat_id, '42', 'iş yoksa TELEGRAM_CHAT_ID');
+  });
+  dene('ekle → tür kod (ya da verilen); bilinmeyen işlem 400 ve listede yeni işlemler', () => {
+    const e = calis({ islem: 'ekle', chat_id: '42', baslik: 'Hata', kart: '# Hata' });
+    esit(e.son.durum.isler[0].tur, 'kod');
+    esit(calis({ islem: 'ekle', chat_id: '42', baslik: 'Ö', kart: '# Ö', tur: 'ozet' }).son.durum.isler[0].tur, 'ozet');
+    const b = calis(webhook({ islem: 'uydurma' }), { isler: [] });
+    esit(b.son.yanitKodu, 400); if (!b.son.yanit.hata.includes('komutlar, pr_sonuc')) throw new Error(b.son.yanit.hata);
+  });
+  dene('incelemedeki iş iptal edilebilir', () => {
+    const i = calis({ islem: 'iptal', chat_id: '42', id: 1 }, incelemede().son.durum);
+    esit(i.son.durum.isler[0].durum, 'iptal');
   });
 }
 
