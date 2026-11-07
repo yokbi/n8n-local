@@ -119,6 +119,8 @@ oturum tur sayısı `tur_sayisi` alanındadır (eski çalıştırıcının sayı
 
 1. `.env`: `LITELLM_ANAHTARI` (boş bırakmayın), `NVIDIA_API_KEY`, `GEMINI_API_KEY`, model adları, `YERELAI_URL`,
    `YERELAI_ANAHTARI`. `cp local-files/turler.ornek.json local-files/turler.json`.
+   Windows + Docker Desktop'ta n8n (uid 1000) `/files` altında yeni dosya oluşturamaz; kuyruk dosyasını
+   bilgisayardan açın: `echo {"sonId":0,"isler":[],"komutlar":[]} > local-files/is-kuyrugu.json`.
 2. `docker compose up -d` → `curl -H "Authorization: Bearer $LITELLM_ANAHTARI" http://127.0.0.1:4000/v1/models`.
    İmaj etiketi bulunamazsa compose'daki etiketi güncel bir `-stable` sürümle değiştirin.
 3. CLI'ler: Codex (ChatGPT hesabı), Gemini CLI (kişisel Google hesabı), OpenCode (README §21'deki LiteLLM ayarı).

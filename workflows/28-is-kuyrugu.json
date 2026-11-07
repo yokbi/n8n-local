@@ -203,7 +203,7 @@
         "url": "={{ String($env.OLLAMA_URL || 'http://ollama:11434').replace(/\\/+$/, '') + '/api/chat' }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: $json.model, messages: $json.mesajlar, stream: false, format: 'json', options: { temperature: 0.2, num_predict: 900 } }) }}",
+        "jsonBody": "={{ JSON.stringify({ model: $json.model, messages: $json.mesajlar, stream: false, think: false, format: 'json', options: { temperature: 0.2, num_predict: 900 } }) }}",
         "options": {
           "timeout": 300000
         }
