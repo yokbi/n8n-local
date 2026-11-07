@@ -1,0 +1,120 @@
+{
+  "_aciklama": "Ajan kaydı ve yönlendirme tablosu (araclar/ajanlar.py okur). Ajan sırasını ya da bayrakları değiştirmek için yalnızca bu dosyayı düzenleyin. Komut = komut + (plan|yaz) + model + son; '{kart}', '{max_tur}', '{model}' yer tutuculardır. kart: stdin = kart standart girdiden, arg = '{kart}' yerine yazılır.",
+
+  "ajanlar": {
+    "claude": {
+      "tip": "cli",
+      "ad": "Claude Code",
+      "aciklama": "Claude Code (abonelik girişi). Bayraklar claude-kuyrugu.py'deki ile aynı.",
+      "komut": ["claude", "-p", "--output-format", "json", "--max-turns", "{max_tur}"],
+      "plan": ["--permission-mode", "plan"],
+      "yaz": ["--permission-mode", "acceptEdits"],
+      "model": ["--model", "{model}"],
+      "son": [],
+      "kart": "stdin",
+      "cikti": "json",
+      "sonuc_alani": "result",
+      "yedek_sonuc_alani": "subtype",
+      "hata_alani": "is_error",
+      "maliyet_alani": "total_cost_usd",
+      "tur_alani": "num_turns",
+      "limit": "usage limit|limit reached|rate.?limit|hit your (?:usage |session |weekly )?limit|session limit|out of (?:extra )?usage|too many requests|quota|overloaded|\\b429\\b",
+      "giris": "please run /login|not logged in|invalid api key|credit balance is too low",
+      "kilit": "claude",
+      "kota": true
+    },
+    "codex": {
+      "tip": "cli",
+      "ad": "Codex CLI",
+      "aciklama": "OpenAI Codex CLI (ChatGPT hesabı girişi).",
+      "dogrula": "yarın --help ile doğrula (codex exec --help): -, --sandbox, --full-auto, -m",
+      "komut": ["codex", "exec", "--skip-git-repo-check"],
+      "plan": ["--sandbox", "read-only"],
+      "yaz": ["--full-auto"],
+      "model": ["-m", "{model}"],
+      "son": ["-"],
+      "kart": "stdin",
+      "cikti": "text",
+      "limit": "usage limit|rate.?limit|hit your (?:usage )?limit|too many requests|quota|\\b429\\b",
+      "giris": "not logged in|please (?:run )?(?:codex )?login|unauthorized|authentication",
+      "kota": true
+    },
+    "gemini": {
+      "tip": "cli",
+      "ad": "Gemini CLI",
+      "aciklama": "Gemini CLI (Google AI Pro hesabı girişi).",
+      "dogrula": "yarın --help ile doğrula (gemini --help): --output-format json, --approval-mode, -m; stdin'den istem",
+      "komut": ["gemini", "--output-format", "json"],
+      "plan": ["--approval-mode", "default"],
+      "yaz": ["--approval-mode", "auto_edit"],
+      "model": ["-m", "{model}"],
+      "son": [],
+      "kart": "stdin",
+      "cikti": "json",
+      "sonuc_alani": "response",
+      "hata_alani": "error",
+      "limit": "quota|resource.?exhausted|rate.?limit|too many requests|\\b429\\b|usage limit",
+      "giris": "not logged in|login required|authenticat|unauthorized|api key not valid",
+      "kota": true
+    },
+    "opencode": {
+      "tip": "cli",
+      "ad": "OpenCode",
+      "aciklama": "OpenCode; model LiteLLM üzerinden nvidia-kod (opencode.json'da 'litellm' sağlayıcısı, README).",
+      "dogrula": "yarın --help ile doğrula (opencode run --help): --agent plan|build, --model sağlayıcı/model",
+      "komut": ["opencode", "run"],
+      "plan": ["--agent", "plan"],
+      "yaz": ["--agent", "build"],
+      "model": ["--model", "{model}"],
+      "varsayilan_model": "litellm/nvidia-kod",
+      "son": ["{kart}"],
+      "kart": "arg",
+      "cikti": "text",
+      "limit": "rate.?limit|too many requests|quota|\\b429\\b",
+      "giris": "unauthorized|invalid api key|authentication",
+      "kota": false
+    },
+    "litellm": {
+      "tip": "model",
+      "aciklama": "LiteLLM takma adı (litellm:<takma ad>); yalnızca metin üretir, dosyaya dokunmaz.",
+      "kota": false
+    }
+  },
+
+  "yonlendirme": {
+    "ozet": {
+      "zincir": ["litellm:yerel-hizli", "litellm:gemini-hizli"],
+      "yazar": false, "inceleme": false,
+      "sistem": "Kısa ve maddeli Türkçe özet yaz. Uydurma; metinde olmayanı ekleme."
+    },
+    "kucuk-kod": {
+      "zincir": ["opencode", "codex", "gemini"],
+      "yazar": true, "inceleme": true, "yukselt": "kod"
+    },
+    "kod": {
+      "zincir": ["claude", "codex", "gemini"],
+      "yazar": true, "inceleme": true
+    },
+    "plan": {
+      "zincir": ["claude", "gemini"],
+      "yazar": false, "inceleme": false
+    },
+    "arastirma": {
+      "zincir": ["gemini", "claude"],
+      "yazar": false, "inceleme": false
+    },
+    "magaza": {
+      "zincir": ["litellm:yerel-hizli", "litellm:gemini-hizli"],
+      "yazar": false, "inceleme": false, "taslak": true,
+      "sistem": "Mağaza yorumu cevabı ya da sürüm notu TASLAĞI yaz. Kibar, kısa, Türkçe. Hiçbir şeyi yayınlama; bu yalnızca taslak, kullanıcı onaylayacak."
+    }
+  },
+  "varsayilan_tur": "kod",
+
+  "inceleme": {
+    "_aciklama": "Kod değiştiren maddeler testten sonra yalnızca diff ile incelenir. Yazan ajan inceleyemez (zincirden çıkarılır).",
+    "zincir": ["claude", "codex", "gemini"],
+    "max_tur": 8,
+    "max_bayt": 40960
+  }
+}
