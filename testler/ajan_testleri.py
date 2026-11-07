@@ -630,8 +630,10 @@ class SafMantik(unittest.TestCase):
         self.assertIsNone(girdi)
         argv, _ = aj.komut_kur(k.tanim("codex"), "yaz", "KART")
         self.assertEqual(argv[-1], "-")
+        self.assertNotIn("--full-auto", argv)
+        self.assertEqual(argv[argv.index("-m") + 1], "gpt-6-luna")
         for ad in ("codex", "gemini", "opencode"):
-            self.assertIn("yarın --help ile doğrula", k.tanim(ad)["dogrula"])
+            self.assertIn("doğrulandı", k.tanim(ad)["dogrula"])
         self.assertEqual(set(k.yonlendirme), set(aj.TURLER))
 
     def test_sonuc_yorumla(self):

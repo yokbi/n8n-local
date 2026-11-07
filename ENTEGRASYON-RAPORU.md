@@ -125,6 +125,8 @@ oturum tur sayısı `tur_sayisi` alanındadır (eski çalıştırıcının sayı
    Her birinde `--help` → gerekiyorsa yalnızca `araclar/ajanlar.json`.
 4. llm: `yerelai ajan ayar --telegram-dinle hayir` ve `--komut-anahtari` → çıkan anahtar `.env`'deki `YERELAI_ANAHTARI`.
    n8n kapsayıcısından `curl http://host.docker.internal:8790/v1/saglik` (ulaşmazsa docs/AJAN.md'deki `olaylar.host`).
+   `/v1/komut` politika (`python -m yerelai.ajan.politika`, 8791) ve denetim
+   (`python -m yerelai.ajan.denetim --db <korumalı-klasör>/audit.db`, 8792) servisleri de çalışmadan 503 döner.
 5. n8n: 05 ve 28'i yeniden içe aktarın; 05'te **Kuyruk Workflow'una İlet (Bot)** hedefini seçin, boş kalan diğer
    "…'a İlet" düğümlerini devre dışı bırakın; Publish.
 6. Telegram: `/ajanlar`, `/yorumlar`; riski düşük bir depoda `/is tur=kucuk-kod <proje>: …` →
