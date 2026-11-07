@@ -1,0 +1,49 @@
+{
+  "_aciklama": "İş kuyruğu (workflow 28) madde türü kuralları. /is ile gelen her maddenin metni burada aranır; dosyadaki SIRAYLA ilk tutan kuralın türü kullanılır. Büyük/küçük harf ve Türkçe karakter fark etmez (ç=c, ğ=g, ı=i, ö=o, ş=s, ü=u); kelime, bir sözcüğün başında geçmelidir (\"test ekle\" → \"test ekleyin\" de tutar). Mesajda açık tür (/is tur=kod proje: …) her zaman önce gelir; hiçbir kural tutmazsa yerel modelin tahmini, o da yoksa \"kod\" kullanılır. Türler: ozet, kucuk-kod, kod, plan, arastirma, magaza.",
+  "kurallar": [
+    {
+      "tur": "magaza",
+      "kelimeler": [
+        "app store", "google play", "play store", "play console", "mağaza", "yorumlara cevap", "yorumlarına cevap",
+        "yorum cevabı", "yorum yanıtı", "sürüm notu", "store listing", "release notes",
+        "review reply", "reply to review", "what's new"
+      ]
+    },
+    {
+      "tur": "plan",
+      "kelimeler": [
+        "mimari", "architecture", "yol haritası", "roadmap", "teknik karar", "tasarım belgesi", "tasarım dokümanı",
+        "design doc", "planla", "plan çıkar", "planını çıkar", "işi böl", "işi parçala", "nasıl yapılmalı", "seçenekleri değerlendir"
+      ]
+    },
+    {
+      "tur": "arastirma",
+      "kelimeler": [
+        "araştır", "research", "investigate", "kod tabanını", "codebase", "nasıl çalıştığını", "belgeyi oku",
+        "dokümanı oku", "dokümantasyonu oku", "karşılaştır", "compare", "explore", "keşfet"
+      ]
+    },
+    {
+      "tur": "kucuk-kod",
+      "kelimeler": [
+        "readme", "yazım hatası", "typo", "çeviri", "translate", "translation", "test ekle", "birim testi", "unit test",
+        "tek dosya", "single file", "yorum satırı", "docstring", "lint", "metni değiştir", "metni düzelt", "rename",
+        "yeniden adlandır", "küçük düzeltme", "small fix", "changelog", "bağımlılık sürümünü"
+      ]
+    },
+    {
+      "tur": "ozet",
+      "kelimeler": [
+        "özetle", "özet çıkar", "özetini çıkar", "summarize", "summary", "tl;dr", "maddele", "logları", "log özeti",
+        "log kayıtları", "logs", "hataları birleştir", "yorumları özetle"
+      ]
+    },
+    {
+      "tur": "kod",
+      "kelimeler": [
+        "yeni özellik", "feature", "hata ayıkla", "debug", "refactor", "yeniden düzenle", "entegre et", "integrate",
+        "migration", "çok dosya", "uçtan uca"
+      ]
+    }
+  ]
+}

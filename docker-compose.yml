@@ -82,6 +82,10 @@ services:
       # Boş bırakılırsa workflow 18 sessizce devre dışı kalır.
       - GITHUB_TOKEN=${GITHUB_TOKEN:-}
       - GITHUB_KULLANICI=${GITHUB_KULLANICI:-}
+      # yerelai köprüsü (workflow 05 → yerelai'nin yerel olay sunucusu):
+      # /y, /yorumlar, /magaza … komutları bu adrese x-komut-anahtari ile iletilir.
+      - YERELAI_URL=${YERELAI_URL:-http://host.docker.internal:8790}
+      - YERELAI_ANAHTARI=${YERELAI_ANAHTARI:-}
       # LAN'dan http ile (IP adresiyle) erişecekseniz şu satırı açın:
       # - N8N_SECURE_COOKIE=false
     # Bilgisayarın kendisindeki servislere (yerelai'nin kurduğu Ollama)
@@ -95,6 +99,56 @@ services:
       - n8n_data:/home/node/.n8n
       # Workflow'ların okuyup yazabildiği yerel klasör (görev listesi burada).
       - ./local-files:/files
+
+  # ── LiteLLM: API ile çağrılan modeller tek adreste ────────────────────────
+  # Yerel Ollama, Nvidia API ve Gemini API tek bir OpenAI uyumlu adresin
+  # arkasında: http://litellm:4000/v1 (kapsayıcılardan), http://127.0.0.1:4000/v1
+  # (bilgisayardan). Takma adlar ve yedek zincirleri: litellm/config.yaml.
+  # Veritabanı ve yönetim arayüzü yok (tek kişilik kullanım). Abonelik ajanları
+  # (Claude Code, Codex CLI, Gemini CLI) buradan geçmez.
+  litellm:
+    # Sürüm sabit (latest yok). Yarın doğrula: docker pull ile bu etiketin
+    # indiğini kontrol edin; yoksa https://github.com/BerriAI/litellm/releases
+    # sayfasındaki güncel "-stable" etiketini yazın.
+    image: ghcr.io/berriai/litellm:v1.74.3-stable
+    container_name: litellm
+    restart: unless-stopped
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    ports:
+      # Yalnızca bu bilgisayardan erişilebilir.
+      - "127.0.0.1:4000:4000"
+    environment:
+      # Ana anahtar: istemciler "Authorization: Bearer <LITELLM_ANAHTARI>" gönderir.
+      # .env'de doldurun (openssl rand -hex 24). Burada zorunlu yapılmadı ki
+      # anahtar yazılmadan önce n8n'in kendisi de başlamaz hale gelmesin.
+      - LITELLM_MASTER_KEY=${LITELLM_ANAHTARI:-}
+      - DISABLE_ADMIN_UI=True
+      - LITELLM_TELEMETRY=False
+      # Ollama adresi: n8n ile aynı kural (boşsa "ai" profilindeki konteyner,
+      # yerelai'nin kurduğu Ollama için http://host.docker.internal:11434).
+      - LITELLM_OLLAMA_URL=${OLLAMA_URL:-http://ollama:11434}
+      # Gerçek model adları; sağlayıcı öneki burada eklenir.
+      - LITELLM_YEREL_HIZLI_MODEL=ollama_chat/${YEREL_HIZLI_MODEL:-qwen2.5:3b}
+      - LITELLM_YEREL_KOD_MODEL=ollama_chat/${YEREL_KOD_MODEL:-qwen2.5-coder:7b}
+      - LITELLM_NVIDIA_KOD_MODEL=nvidia_nim/${NVIDIA_KOD_MODEL:-qwen/qwen2.5-coder-32b-instruct}
+      - LITELLM_GEMINI_API_MODEL=gemini/${GEMINI_API_MODEL:-gemini-2.5-flash}
+      # Boş anahtar kurulumu bozmaz: o model atlanır, yedek zincirinde sıradakine geçilir.
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - NVIDIA_RPM=${NVIDIA_RPM:-40}
+      - GEMINI_RPM=${GEMINI_RPM:-10}
+    extra_hosts:
+      # Bilgisayardaki Ollama'ya (yerelai) host.docker.internal ile ulaşmak için.
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./litellm/config.yaml:/app/config.yaml:ro
+    healthcheck:
+      # /health/liveliness anahtar istemez; imajda hangisi varsa (python3, python, wget).
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=5)\" || python -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:4000/health/liveliness', timeout=5)\" || wget -q -O /dev/null http://127.0.0.1:4000/health/liveliness"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
 
   # ── Opsiyonel: tamamen yerel AI (Ollama) ──────────────────────────────────
   # Mail özetleme gibi AI işlerini internete veri göndermeden yapar.
