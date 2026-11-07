@@ -632,6 +632,12 @@ class SafMantik(unittest.TestCase):
         self.assertEqual(argv[-1], "-")
         self.assertNotIn("--full-auto", argv)
         self.assertEqual(argv[argv.index("-m") + 1], "gpt-6-luna")
+        _, girdi = aj.komut_kur(k.tanim("codex"), "yaz", "KART")
+        self.assertEqual(girdi, "KART")  # yazma modunda ön ek yok
+        _, girdi = aj.komut_kur(k.tanim("codex"), "plan", "KART")
+        self.assertTrue(girdi.startswith("PLAN MODU") and girdi.endswith("\n\nKART"))
+        _, girdi = aj.komut_kur(k.tanim("claude"), "plan", "KART")
+        self.assertEqual(girdi, "KART")  # claude'un kendi plan modu var
         for ad in ("codex", "gemini", "opencode"):
             self.assertIn("doğrulandı", k.tanim(ad)["dogrula"])
         self.assertEqual(set(k.yonlendirme), set(aj.TURLER))

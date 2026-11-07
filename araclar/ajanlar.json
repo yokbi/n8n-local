@@ -30,6 +30,7 @@
       "dogrula": "2026-11-08 doğrulandı (codex-cli 0.167): -, --sandbox read-only|workspace-write, -m, --skip-git-repo-check. --full-auto artık yok. ~/.codex/config.toml'daki varsayılan model ChatGPT hesabında desteklenmeyebilir; bu yüzden model burada sabit (geçerli adlar: ~/.codex/models_cache.json).",
       "komut": ["codex", "exec", "--skip-git-repo-check"],
       "plan": ["--sandbox", "read-only"],
+      "plan_on_ek": "PLAN MODU: Hiçbir dosyayı değiştirme. Aşağıdaki görevi incele ve yapılacak değişikliği dosya ve adım düzeyinde, kısa ve Türkçe bir plan olarak yaz; gerekiyorsa önerdiğin metni/kodu planın içinde göster.",
       "yaz": ["--sandbox", "workspace-write"],
       "model": ["-m", "{model}"],
       "varsayilan_model": "gpt-6-luna",
