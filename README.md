@@ -168,6 +168,8 @@ cp local-files/aliskanliklar.ornek.json local-files/aliskanliklar.json
 cp local-files/butce.ornek.json local-files/butce.json
 cp local-files/abonelikler.ornek.json local-files/abonelikler.json
 cp local-files/tarihler.ornek.json local-files/tarihler.json
+# İş kuyruğu (workflow 28) — madde türü anahtar kelimeleri (isteğe bağlı):
+cp local-files/turler.ornek.json local-files/turler.json
 
 # 3) n8n'i başlatın
 docker compose up -d
@@ -1054,6 +1056,11 @@ telefondan kullanabilirsiniz: **Telegram botu dışarıya hiçbir kapı açmadan
 | `/abonelik` · `/abonelik ekle Netflix 229,99 15` | Düzenli ödemeler · aylık yük |
 | `/tarihler` · `/tarih ekle 14.03 …` | Yaklaşan doğum günleri, yıl dönümleri |
 | `/hafta` | Haftalık rapor (istendiği an) |
+| `/is tur=kucuk-kod web-app: …` · `/kuyruk` | İş kuyruğu (28): maddelere böler, türe göre ajan seçilir |
+| `/incele 4 onay` · `reddet` · `duzelt <not>` | Son kontrolün onaylamadığı maddeye karar |
+| `/pr 4` | İş #4'ün `oto/is-4` dalından taslak PR (çalıştırıcı açar; merge sizde) |
+| `/ajanlar` | Hangi ajan kullanım limitinde, ne zaman açılır |
+| `/yorumlar` · `/magaza` · `/github` · `/brifing` · `/y <komut>` | yerelai'ye iletilir (`.env`: `YERELAI_URL`, `YERELAI_ANAHTARI`) |
 | `/yardim` | Tüm komutlar |
 
 Uyarılar (servis düştü, PR bekliyor) siz bir şey yapmadan gelir.
