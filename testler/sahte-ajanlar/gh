@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+# Sahte `gh` — çağrıları SAHTE_KAYIT/gh.jsonl'e yazar; "pr create" bir URL döndürür.
+import json, os, sys
+kayit = os.environ.get("SAHTE_KAYIT", "")
+if kayit:
+    with open(os.path.join(kayit, "gh.jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd()}, ensure_ascii=False) + "\n")
+if sys.argv[1:3] == ["pr", "create"]:
+    if os.environ.get("SAHTE_GH") == "hata":
+        print("a pull request for branch already exists", file=sys.stderr)
+        sys.exit(1)
+    print("https://github.com/ben/proje/pull/1")
+sys.exit(0)
