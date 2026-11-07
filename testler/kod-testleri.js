@@ -2054,6 +2054,150 @@ console.log('05 — /olay ve /is komutları');
   });
 }
 
+// ═══ 05 — orkestratör: /ajanlar, /pr <no>, /incele, yerelai köprüsü ═══
+console.log('05 — /ajanlar, /pr, /incele, /y (yerelai)');
+{
+  const d05 = wf('05-telegram-botu.json');
+  const kod = kodu(d05, 'Komutları İşle');
+  const bos = [{}];
+  const YOK = { error: { message: "This operation expects the node's input data to contain a binary file" } };
+  const ENV = { YERELAI_URL: 'http://host.docker.internal:8790/', YERELAI_ANAHTARI: 'gizli' };
+  const bot = (metin, { env = ENV, ajan = YOK, ajanDugumu = true, chat = 42 } = {}) => calistir(kod, { dugumler: {
+    'Yeni Mesajları Getir': [{ ok: true, result: [{ update_id: 7, message: { chat: { id: chat }, text: metin } }] }],
+    'Görev Dosyasını Oku (Bot)': bos, 'Görevleri Çıkar (Bot)': [{ data: { gorevler: [] } }],
+    'Harcamaları Oku (Bot)': bos, 'Harcamaları Çıkar (Bot)': [{ data: { harcamalar: [] } }],
+    'Notları Oku (Bot)': bos, 'Notları Çıkar (Bot)': [{ data: { notlar: [] } }],
+    'Fiyat Listesini Oku (Bot)': bos, 'Fiyatları Çıkar (Bot)': [{ data: { urunler: [] } }],
+    'Offset Dosyasını Oku': bos, 'Offseti Çıkar': [{ data: { offset: 0 } }],
+    'Otopilot Komutlarını Oku (Bot)': bos, 'Otopilot Komutlarını Çıkar (Bot)': bos,
+    'Otopilot Durumunu Oku (Bot)': bos, 'Otopilot Durumunu Çıkar (Bot)': bos,
+    ...(ajanDugumu ? { 'Ajan Durumunu Oku (Bot)': bos, 'Ajan Durumunu Çıkar (Bot)': [ajan] } : {}),
+  }, girdi: [{}], env })[0].json;
+
+  dene('/pr <no> → workflow 28 (pr); /pr tek başına hâlâ workflow 18', () => {
+    const r = bot('/pr 7');
+    esit(r.kuyrukIstekleri.length, 1); esit(r.kuyrukIstekleri[0].islem, 'pr'); esit(r.kuyrukIstekleri[0].id, 7);
+    esit(r.githubIstekleri.length, 0); esit(r.yanitlar.length, 0, 'cevabı workflow 28 verir');
+    esit(bot('/pr #8').kuyrukIstekleri[0].id, 8);
+    const g = bot('/pr');
+    esit(g.githubIstekleri.length, 1); esit(g.kuyrukIstekleri.length, 0);
+  });
+  dene('/incele <no> onay|reddet|duzelt <not> → workflow 28; eksikse kullanım', () => {
+    const o = bot('/incele 4 onay').kuyrukIstekleri[0];
+    esit(o.islem, 'incele'); esit(o.id, 4); esit(o.karar, 'onay'); esit(o.not, ''); esit(o.chat_id, 42);
+    esit(bot('/incele 4 reddet yanlış dosya').kuyrukIstekleri[0].not, 'yanlış dosya');
+    const d = bot('/incele #4 Düzelt hata mesajları\nTürkçe olsun').kuyrukIstekleri[0];
+    esit(d.karar, 'duzelt'); esit(d.not, 'hata mesajları\nTürkçe olsun');
+    for (const k of ['/incele', '/incele 4', '/incele 4 belki', '/incele x onay', '/incele 4 duzelt']) {
+      const r = bot(k);
+      esit(r.kuyrukIstekleri.length, 0, k);
+      if (!r.yanitlar[0].text.includes('Kullanım: /incele')) throw new Error(k + ': ' + r.yanitlar[0].text);
+    }
+  });
+  dene('/ajanlar: dosya yok (ya da düğüm çalışmadı) → "henüz veri yok"; bozuk → okunamadı', () => {
+    if (!bot('/ajanlar').yanitlar[0].text.includes('henüz veri yok')) throw new Error('dosya yok');
+    if (!bot('/ajanlar', { ajanDugumu: false }).yanitlar[0].text.includes('henüz veri yok')) throw new Error('düğüm yok');
+    if (!bot('/ajanlar', { ajan: { data: {} } }).yanitlar[0].text.includes('henüz veri yok')) throw new Error('boş dosya');
+    const b = bot('/ajanlar', { ajan: { error: { message: 'Unexpected token } in JSON at position 3' } } }).yanitlar[0].text;
+    if (!b.includes('ajan-durum.json okunamadı')) throw new Error(b);
+  });
+  dene('/ajanlar: limitteki ajan ve açılış saati (Europe/Istanbul), süresi geçen limit kullanılabilir', () => {
+    const t = sabitZaman('2026-11-07T10:00:00Z', () => bot('/ajanlar', { ajan: { data: {
+      codex: { limit_bitis: '2026-11-07T09:00:00Z', son_hata: null, son_kullanim: '2026-11-07T08:05:00Z' },
+      claude: { limit_bitis: '2026-11-07T12:30:00Z', son_hata: 'usage limit reached', son_kullanim: '2026-11-07T09:58:00Z' },
+      gemini: { limit_bitis: Date.parse('2026-11-08T06:00:00Z') / 1000 },
+      opencode: {},
+    } } }).yanitlar[0].text);
+    for (const p of ['2 tanesi limitte', '⏸ claude — limitte, açılış: bugün 15:30 (2 sa 30 dk sonra)', '⚠️ son hata: usage limit reached',
+      '⏸ gemini — limitte, açılış: yarın 09:00', '✅ codex — kullanılabilir', 'son kullanım: bugün 11:05', '✅ opencode — kullanılabilir'])
+      if (!t.includes(p)) throw new Error(p + ' yok:\n' + t);
+    if (t.indexOf('claude') > t.indexOf('codex')) throw new Error('limittekiler önce gelmeli');
+    const h = sabitZaman('2026-11-07T10:00:00Z', () => bot('/ajanlar', { ajan: { data: { ajanlar: { claude: { limit_bitis: null } } } } }).yanitlar[0].text);
+    if (!h.includes('şu an limitte ajan yok') || !h.includes('✅ claude')) throw new Error(h);
+  });
+  dene('/y ve mağaza/GitHub komutları → yerelai isteği (metin /y öneki olmadan); bot susar', () => {
+    const r = bot('/y /durum ayrıntılı');
+    esit(r.yerelaiIstekleri.length, 1); esit(r.yerelaiIstekleri[0].metin, '/durum ayrıntılı'); esit(r.yerelaiIstekleri[0].chat_id, 42);
+    esit(r.yanitlar.length, 0); esit(r.gorevYazilsin, false);
+    esit(bot('/yorumlar 5').yerelaiIstekleri[0].metin, '/yorumlar 5');
+    esit(bot('/Mağaza').yerelaiIstekleri[0].metin, '/magaza');
+    esit(bot('/brifing').yerelaiIstekleri[0].metin, '/brifing');
+    const g = bot('/github');
+    esit(g.yerelaiIstekleri[0].metin, '/github'); esit(g.githubIstekleri.length, 0, '/github artık yerelai\'ye gider');
+    const k = bot('/y');
+    esit(k.yerelaiIstekleri.length, 0); if (!k.yanitlar[0].text.includes('Kullanım: /y')) throw new Error(k.yanitlar[0].text);
+  });
+  dene('yerelai ayarlı değil → "yerelai bağlantısı ayarlı değil", istek gitmez', () => {
+    for (const env of [{}, { YERELAI_URL: 'http://x:8790' }, { YERELAI_ANAHTARI: 'k' }]) {
+      const r = bot('/yorumlar', { env });
+      esit(r.yerelaiIstekleri.length, 0);
+      if (!r.yanitlar[0].text.includes('yerelai bağlantısı ayarlı değil')) throw new Error(r.yanitlar[0].text);
+    }
+  });
+  dene('yerelai HTTP isteğinin biçimi: POST YERELAI_URL/v1/komut, x-komut-anahtari, gövde {metin}', () => {
+    const h = d05.nodes.find((n) => n.name === "Yerelai'ye İlet");
+    const p = h.parameters;
+    esit(p.method, 'POST'); esit(h.onError, 'continueRegularOutput');
+    esit(p.options.response.response.fullResponse, true); esit(p.options.response.response.neverError, true);
+    const ifade = (s, $json) => new Function('$env', '$json', 'return (' + s.replace(/^=\{\{/, '').replace(/\}\}$/, '') + ');')(ENV, $json);
+    esit(ifade(p.url, {}), 'http://host.docker.internal:8790/v1/komut');
+    const bas = p.headerParameters.parameters;
+    esit(bas.length, 1); esit(bas[0].name, 'x-komut-anahtari'); esit(ifade(bas[0].value, {}), 'gizli');
+    esit(ifade(p.jsonBody, { chat_id: 42, metin: '/yorumlar' }), '{"metin":"/yorumlar"}');
+    const ara = calistir(kodu(d05, 'Yerelai İsteği Var mı?'), { girdi: [bot('/yorumlar')] });
+    esit(ara.length, 1); esit(ara[0].json.metin, '/yorumlar');
+    esit(calistir(kodu(d05, 'Yerelai İsteği Var mı?'), { girdi: [bot('/liste')] }).length, 0);
+  });
+  dene('yerelai cevabı: cevap, bağlantı hatası, 401/403, 429, 500, boş', () => {
+    const hk = kodu(d05, 'Yerelai Cevabını Hazırla');
+    const istek = [{ chat_id: 42, metin: '/yorumlar' }, { chat_id: 43, metin: '/magaza' }];
+    const cevap = (...girdi) => calistir(hk, { dugumler: { 'Yerelai İsteği Var mı?': istek }, girdi, env: { TELEGRAM_CHAT_ID: '42' } }).map((x) => x.json);
+    const ok = cevap({ statusCode: 200, body: { cevap: '3 yeni yorum' } }, { statusCode: 200, body: '{"cevap":"Mağaza: 4.6★"}' });
+    esit(ok[0].text, '3 yeni yorum'); esit(ok[0].chat_id, 42); esit(ok[1].text, 'Mağaza: 4.6★'); esit(ok[1].chat_id, 43);
+    const tek = (j) => cevap(j)[0].text;
+    if (!tek({ error: { message: 'connect ECONNREFUSED 172.17.0.1:8790' } }).includes("yerelai'ye ulaşılamadı")) throw new Error('bağlantı');
+    for (const k of [401, 403]) {
+      const t = tek({ statusCode: k, body: { hata: 'yetkisiz' } });
+      if (!t.includes('komut anahtarını kabul etmedi (HTTP ' + k + ')') || !t.includes('YERELAI_ANAHTARI')) throw new Error(t);
+    }
+    if (!tek({ statusCode: 429, body: {} }).includes('istek sınırı')) throw new Error('429');
+    esit(tek({ statusCode: 500, body: { hata: 'model kapalı' } }), '⚠️ yerelai hata verdi (HTTP 500): model kapalı');
+    esit(tek({ statusCode: 200, body: { cevap: '  ' } }), 'yerelai boş cevap döndü.');
+  });
+  dene('yetki: yabancı sohbetten /y, /ajanlar, /incele, /pr yok sayılır', () => {
+    const env = { ...ENV, TELEGRAM_CHAT_ID: '42' };
+    for (const k of ['/y /durum', '/ajanlar', '/incele 1 onay', '/pr 1', '/yorumlar']) {
+      const r = bot(k, { env, chat: 999 });
+      esit(r.yanitlar.length + r.yerelaiIstekleri.length + r.kuyrukIstekleri.length, 0, k);
+    }
+  });
+  dene('yapı: ajan-durum okuma zinciri ve yerelai dalı bağlı; yeni İlet (executeWorkflow) düğümü yok', () => {
+    const c = d05.connections;
+    esit(c['Otopilot Durumunu Çıkar (Bot)'].main[0][0].node, 'Ajan Durumunu Oku (Bot)');
+    esit(c['Ajan Durumunu Oku (Bot)'].main[0][0].node, 'Ajan Durumunu Çıkar (Bot)');
+    esit(c['Ajan Durumunu Çıkar (Bot)'].main[0][0].node, 'Komutları İşle');
+    if (!c['Komutları İşle'].main[0].some((x) => x.node === 'Yerelai İsteği Var mı?')) throw new Error('yerelai dalı bağlı değil');
+    esit(c["Yerelai'ye İlet"].main[0][0].node, 'Yerelai Cevabını Hazırla');
+    esit(c['Yerelai Cevabını Hazırla'].main[0][0].node, 'Yerelai Cevabını Gönder');
+    const oku = d05.nodes.find((n) => n.name === 'Ajan Durumunu Oku (Bot)');
+    esit(oku.alwaysOutputData, true); esit(oku.onError, 'continueRegularOutput'); esit(oku.parameters.fileSelector, '/files/ajan-durum.json');
+    esit(d05.nodes.filter((n) => n.type === 'n8n-nodes-base.executeWorkflow').length, 14, 'yeni İlet düğümü eklenmemeli');
+    const ids = d05.nodes.map((n) => n.id);
+    esit(new Set(ids).size, ids.length, 'tekrarlanan düğüm id');
+    const d28 = wf('28-is-kuyrugu.json');
+    esit(d28.connections['Kuyruğu Çıkar'].main[0][0].node, 'Türleri Oku');
+    esit(d28.connections['Türleri Çıkar'].main[0][0].node, 'İşlemi Yap');
+    const ids28 = d28.nodes.map((n) => n.id);
+    esit(new Set(ids28).size, ids28.length, '28: tekrarlanan düğüm id');
+  });
+  dene('/yardim yeni komutları listeler ve Telegram sınırında kalır', () => {
+    const t = bot('/yardim').yanitlar[0].text;
+    for (const k of ['/ajanlar', '/incele 4', '/pr 4', '/y <komut>', '/yorumlar', '/magaza', '/github', '/brifing', 'tur=kucuk-kod'])
+      if (!t.includes(k)) throw new Error('yardımda eksik: ' + k);
+    if (t.length > 3900) throw new Error('yardım metni çok uzun: ' + t.length);
+  });
+}
+
 // ═══ 05 — otopilot komutları ═══
 console.log('05 — /oto komutları (otopilot)');
 {
