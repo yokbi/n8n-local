@@ -82,3 +82,50 @@ yerine ~1-2 KB kart gider, her iş uzun bir sohbet yerine kendi kısa oturumunda
 - Telegram erişimi olan bir makinede botun ilk çalıştırmasını ve bildirimleri doğrulamak.
 - Diğer workflow'lardaki "dosya yok" kontrolünü de n8n 2.x davranışına uyarlamak.
 - README'ye §20 (canlı hatalar ve iş kuyruğu) bölümü; şimdilik ayrıntı workflow içi not kutularında.
+
+---
+
+# Orkestratör katmanı: durum raporu (2026-11-07)
+
+Şartname: "Orkestratör: Kod Görev Belgesi". n8n tek Telegram kapısı; işler türüne göre ajana gider, kod
+değişiklikleri testten ve yalnızca diff'i gören bir son kontrolden geçer. llm deposundaki eşlik eden değişiklik:
+`telegram.dinle` ayarı ve `POST /v1/komut` köprüsü (docs/AJAN.md).
+
+## Neler eklendi
+
+| Parça | Ne yapar |
+|---|---|
+| `docker-compose.yml` + `litellm/config.yaml` | LiteLLM servisi (`127.0.0.1:4000`); takma adlar `yerel-hizli`, `yerel-kod`, `nvidia-kod`, `gemini-hizli` ve yedek zincirleri. n8n'e `YERELAI_URL`/`YERELAI_ANAHTARI` geçer |
+| `araclar/model_istemci.py` | OpenAI uyumlu çağrı; 429'da tek yeniden deneme, LiteLLM kapalıysa doğrudan Ollama |
+| `araclar/ajanlar.json` + `ajanlar.py` | claude, codex, gemini, opencode ve `litellm:<takma ad>`; tür → ajan zinciri (`yonlendirme`), limit hafızası `local-files/ajan-durum.json` |
+| `araclar/ajan-kuyrugu.py` | Yeni çalıştırıcı: `oto/is-<id>` dalı, yerel commit (push yok), testler, son kontrol, `/pr` ile taslak PR |
+| `araclar/claude-kuyrugu.py` | Eski bayraklarla eski davranışı koruyan ince sarmalayıcı |
+| Workflow 28 | Maddelere `tur` (açık `/is tur=…` → `turler.json` kuralları → yerel model → `kod`); `inceleme` durumu, `komutlar`, `incele`, `pr`, `pr_sonuc` |
+| Workflow 05 | `/ajanlar`, `/pr <id>`, `/incele <id> onay\|reddet\|duzelt <not>`; `/y`, `/yorumlar`, `/magaza`, `/github`, `/brifing` → yerelai |
+
+Davranış değişikliği: `/github` artık workflow 18 yerine yerelai'ye gider. `sonuc` içindeki `tur` artık iş türüdür;
+oturum tur sayısı `tur_sayisi` alanındadır (eski çalıştırıcının sayı gönderen `tur`'u da tanınır).
+
+## Doğrulama durumu (dürüst)
+
+- ✅ `node testler/kod-testleri.js` → 270/270 (30 yeni) · `python3 testler/ajan_testleri.py` → 40 OK ·
+  `python3 testler/otopilot_testleri.py` → 18 OK · llm: 414 test OK (17 yeni, 1 atlandı).
+- ✅ `docker compose config` ve YAML ayrıştırma `docker-compose.yml` ile `litellm/config.yaml`'ı kabul ediyor.
+- ⚠️ Tüm ajanlar, LiteLLM, Telegram ve n8n sahte servislerle denendi; gerçek bağlantı yok.
+- ⚠️ Doğrulanmadı: LiteLLM imaj etiketi (`v1.74.3-stable`), `rpm: os.environ/…` desteği, sağlık kontrolü komutu;
+  `ajanlar.json`'daki codex/gemini/opencode bayrakları (`"dogrula"` notlu); Docker'dan `host.docker.internal:8790`'a erişim.
+
+## Yarın gerçek ortamda
+
+1. `.env`: `LITELLM_ANAHTARI` (boş bırakmayın), `NVIDIA_API_KEY`, `GEMINI_API_KEY`, model adları, `YERELAI_URL`,
+   `YERELAI_ANAHTARI`. `cp local-files/turler.ornek.json local-files/turler.json`.
+2. `docker compose up -d` → `curl -H "Authorization: Bearer $LITELLM_ANAHTARI" http://127.0.0.1:4000/v1/models`.
+   İmaj etiketi bulunamazsa compose'daki etiketi güncel bir `-stable` sürümle değiştirin.
+3. CLI'ler: Codex (ChatGPT hesabı), Gemini CLI (kişisel Google hesabı), OpenCode (README §21'deki LiteLLM ayarı).
+   Her birinde `--help` → gerekiyorsa yalnızca `araclar/ajanlar.json`.
+4. llm: `yerelai ajan ayar --telegram-dinle hayir` ve `--komut-anahtari` → çıkan anahtar `.env`'deki `YERELAI_ANAHTARI`.
+   n8n kapsayıcısından `curl http://host.docker.internal:8790/v1/saglik` (ulaşmazsa docs/AJAN.md'deki `olaylar.host`).
+5. n8n: 05 ve 28'i yeniden içe aktarın; 05'te **Kuyruk Workflow'una İlet (Bot)** hedefini seçin, boş kalan diğer
+   "…'a İlet" düğümlerini devre dışı bırakın; Publish.
+6. Telegram: `/ajanlar`, `/yorumlar`; riski düşük bir depoda `/is tur=kucuk-kod <proje>: …` →
+   `python3 araclar/ajan-kuyrugu.py --kok ~/projeler` (plan modu), sonra `--yaz` → onaydan sonra `/pr <id>`.
