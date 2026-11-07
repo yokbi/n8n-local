@@ -51,6 +51,7 @@ Panel yalnızca `127.0.0.1`'e bağlıdır: ağdaki başka cihazlar siz istemedik
 18. [Sorun giderme](#18-sorun-giderme)
 19. [Güncelleme](#19-güncelleme)
 20. [Otopilot: issue'ları Claude'a sırayla yaptırma](#20-otopilot-issueları-claudea-sırayla-yaptırma)
+21. [Ajan çalıştırıcısı: iş kuyruğunu türe göre ajanlara dağıtma](#21-ajan-çalıştırıcısı-iş-kuyruğunu-türe-göre-ajanlara-dağıtma)
 
 ---
 
@@ -1380,3 +1381,80 @@ Ayar değiştirince servisi yeniden başlatın: `python3 araclar/otopilot.py --k
 | Ne olduğunu görmek | `local-files/otopilot.log`; Telegram'da `/otodurum` |
 | Servisi kaldırmak | `python3 araclar/otopilot.py --kaldir` |
 | Telegram'sız denemek | `python3 araclar/otopilot.py --depo ben/web-app --tek` (bir issue yapar ve çıkar) |
+
+## 21. Ajan çalıştırıcısı: iş kuyruğunu türe göre ajanlara dağıtma
+
+Workflow 28'in maddelerini (`/is proje: …`) bilgisayarınızda **tek tek**
+çalıştırır. Ajanı maddenin **türü** seçer; ilk ajan kullanım limitindeyse
+zincirde sıradakine geçilir. Tablo `araclar/ajanlar.json` → `yonlendirme`
+içindedir; sırayı kod değiştirmeden oradan değiştirebilirsiniz.
+
+| Tür | İlk ajan → yedekler | Son kontrol |
+|---|---|---|
+| `ozet` | LiteLLM `yerel-hizli` → `gemini-hizli` | yok |
+| `kucuk-kod` | OpenCode (`nvidia-kod`) → Codex CLI → Gemini CLI | test + inceleme |
+| `kod` | Claude Code → Codex CLI → Gemini CLI | test + inceleme |
+| `plan` | Claude Code (plan modu) → Gemini CLI | yok |
+| `arastirma` | Gemini CLI → Claude Code (plan modu) | yok |
+| `magaza` | LiteLLM `yerel-hizli` → `gemini-hizli` | her zaman sizin onayınız (yalnızca taslak) |
+
+Tür yoksa `local-files/turler.json` anahtar kelime kuralları denenir, o da
+tutmazsa (ya da tür geçersizse) `kod` sayılır. Abonelik ajanları (Claude
+Code, Codex, Gemini CLI) kendi girişleriyle çalışır; yalnızca API modelleri
+LiteLLM'den (`docker compose up -d` → `litellm` servisi, `litellm/config.yaml`) geçer.
+
+```bash
+python3 araclar/ajan-kuyrugu.py --kok ~/projeler                  # plan modu: hiçbir dosyaya dokunmaz
+python3 araclar/ajan-kuyrugu.py --projeler projeler.json --yaz    # kod maddelerini yazdırır
+python3 araclar/ajan-kuyrugu.py --projeler projeler.json --yaz --surekli   # kuyruğu bekler, limitte durup sürer
+```
+
+`projeler.json` değeri eskisi gibi yol ya da test komutlu nesne olabilir:
+
+```json
+{"web-app": "/Users/ben/kod/web-app",
+ "api": {"yol": "D:/kod/api", "test": "npm test"}}
+```
+
+**`--yaz` ile kod maddeleri** (`kucuk-kod`, `kod`):
+
+1. Proje klasörü **temiz bir git deposu** olmalı; değilse madde açık bir
+   mesajla başarısız sayılır ve hiçbir dosyaya dokunulmaz.
+2. İş `oto/is-<id>` dalında yapılır (ilk maddede o anki daldan açılır, sonraki
+   maddeler aynı dalı kullanır); her madde **yerel commit** olur, çalışma
+   kopyanız eski dalına döner. **Push yapılmaz.**
+3. `test` tanımlıysa çalışır (`--test-zaman-asimi`, 15 dk). Kalırsa çıktının
+   son 2 KB'ı aynı ajana bir kez verilir; yine kalırsa `kucuk-kod` → `kod`
+   (Claude zinciri) yükseltilir, o da olmazsa madde **incelemenize** düşer.
+4. Testler geçince **yalnızca değişiklik** (kart + kabul ölçütleri +
+   `git diff --stat` + diff, en fazla 40 KB; büyükse "kısmi") başka bir ajana
+   inceletilir: Claude plan modunda, en fazla 8 tur; maddeyi Claude yazdıysa
+   Codex, o yoksa Gemini. İstem: `araclar/inceleme-istemi.md`.
+   `onay` → madde biter · `duzelt` → notlar yazana bir kez, sonra test + inceleme
+   yeniden · `reddet`, okunamayan cevap ya da inceleyen yok → madde
+   `inceleme` durumunda sizi bekler (`/incele <id> onay|reddet|duzelt <not>`).
+5. Telegram'dan **`/pr <id>`** yazınca çalıştırıcı dalı push eder ve `gh` ile
+   **taslak PR** açar (gövde: madde ve inceleme özetleri). Merge her zaman sizde.
+
+Limit hafızası `local-files/ajan-durum.json`'dadır (Telegram'da `/ajanlar`):
+limite takılan ajan, mesajdaki sıfırlanma saatine (yoksa `--limit-bekle`)
+kadar atlanır. `.env`'deki `AJAN_PENCERE_MAX` / `AJAN_GUNLUK_MAX` her abonelik
+ajanı için 5 saatlik / günlük oturum sınırıdır (inceleme oturumları ve
+otopilotun Claude oturumları dahil); `AJAN_KAPALI=codex,opencode` bir ajanı
+geçici kapatır. Claude oturumları otopilotla aynı kilidi bekler.
+
+OpenCode'u LiteLLM'e bağlamak için `~/.config/opencode/opencode.json`
+(yarın `opencode --help` ve belgeleriyle doğrulayın):
+
+```json
+{"provider": {"litellm": {"npm": "@ai-sdk/openai-compatible", "name": "LiteLLM",
+  "options": {"baseURL": "http://127.0.0.1:4000/v1", "apiKey": "{env:LITELLM_ANAHTARI}"},
+  "models": {"nvidia-kod": {"name": "nvidia-kod"}}}}}
+```
+
+Codex, Gemini ve OpenCode bayrakları `araclar/ajanlar.json`'da
+`"dogrula"` notuyla durur: kurulumdan sonra her birinde `--help` ile
+kontrol edin, gerekirse yalnızca o dosyayı düzeltin. Eski
+`araclar/claude-kuyrugu.py` aynı bayraklarla çalışmaya devam eder (yalnızca
+Claude; git dalı, test ve inceleme ancak `--inceleme` ile). Testler:
+`python3 testler/ajan_testleri.py` (sahte ajanlarla, ağsız).
