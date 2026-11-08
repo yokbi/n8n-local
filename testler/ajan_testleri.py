@@ -234,9 +234,10 @@ class Yonlendirme(Temel):
         self.assertTrue(sonuclar[5]["kullanici_incelemesi"])
         self.assertIn("TASLAK", sonuclar[5]["ozet"])
         self.assertFalse(sonuclar[0]["kullanici_incelemesi"])
-        oc = self.cagrilar("opencode")[0]["argv"]
-        self.assertEqual(oc[oc.index("--model") + 1], "litellm/nvidia-kod")
-        self.assertIn("README'ye kurulum", oc[-1], "opencode kartı argüman olarak alır")
+        oc = self.cagrilar("opencode")[0]
+        self.assertEqual(oc["argv"][oc["argv"].index("--model") + 1], "ollama/kodcu:latest")
+        self.assertIn("README'ye kurulum", oc["kart"], "opencode kartı stdin'den alır")
+        self.assertNotIn("README'ye kurulum", " ".join(oc["argv"]))
 
     def test_tur_yok_gecersiz_ve_kurallar(self):
         (self.yerel / "turler.json").write_text(json.dumps(
@@ -626,8 +627,9 @@ class SafMantik(unittest.TestCase):
         self.assertEqual(argv[1:], ["-p", "--output-format", "json", "--max-turns", "8", "--permission-mode", "plan"])
         self.assertEqual(girdi, "KART")
         argv, girdi = aj.komut_kur(k.tanim("opencode"), "yaz", "KART")
-        self.assertEqual(argv[1:], ["run", "--agent", "build", "--model", "litellm/nvidia-kod", "KART"])
-        self.assertIsNone(girdi)
+        # Kart stdin'den: Windows'taki opencode.cmd başlatıcısı çok satırlı argümanı bozar.
+        self.assertEqual(argv[1:], ["run", "--agent", "build", "--model", "ollama/kodcu:latest"])
+        self.assertEqual(girdi, "KART")
         argv, _ = aj.komut_kur(k.tanim("codex"), "yaz", "KART")
         self.assertEqual(argv[-1], "-")
         self.assertNotIn("--full-auto", argv)
