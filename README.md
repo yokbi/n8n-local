@@ -1450,8 +1450,15 @@ ajanı için 5 saatlik / günlük oturum sınırıdır (inceleme oturumları ve
 otopilotun Claude oturumları dahil); `AJAN_KAPALI=codex,opencode` bir ajanı
 geçici kapatır. Claude oturumları otopilotla aynı kilidi bekler.
 
-OpenCode'u LiteLLM'e bağlamak için `~/.config/opencode/opencode.json`
-(yarın `opencode --help` ve belgeleriyle doğrulayın):
+OpenCode varsayılan olarak yerel Ollama'daki `kodcu` modelini kullanır
+(`ollama/kodcu:latest`; OpenCode'un kendi ollama sağlayıcısı, `opencode models`).
+Kart stdin'den gider. Windows'ta masaüstü uygulamasının CLI'si sürüm klasöründe
+durur (`%APPDATA%\ai.opencode.desktop\cli\<sürüm>\opencode-cli.exe`); PATH'teki bir
+klasöre en yeni sürümü bulan `opencode.cmd` koyun. npm'deki `opencode-ai` paketi
+masaüstünün veritabanıyla uyumsuz olabilir, kullanmayın.
+
+İsterseniz OpenCode'u LiteLLM'e bağlayıp `varsayilan_model`'i `litellm/nvidia-kod`
+yapabilirsiniz; `~/.config/opencode/opencode.json`:
 
 ```json
 {"provider": {"litellm": {"npm": "@ai-sdk/openai-compatible", "name": "LiteLLM",

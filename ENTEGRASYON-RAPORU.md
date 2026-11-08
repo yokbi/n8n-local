@@ -123,7 +123,7 @@ oturum tur sayısı `tur_sayisi` alanındadır (eski çalıştırıcının sayı
    bilgisayardan açın: `echo {"sonId":0,"isler":[],"komutlar":[]} > local-files/is-kuyrugu.json`.
 2. `docker compose up -d` → `curl -H "Authorization: Bearer $LITELLM_ANAHTARI" http://127.0.0.1:4000/v1/models`.
    İmaj etiketi bulunamazsa compose'daki etiketi güncel bir `-stable` sürümle değiştirin.
-3. CLI'ler: Codex (ChatGPT hesabı), Antigravity CLI `agy` (Google hesabı; Gemini CLI'nin yerine), OpenCode (README §21'deki LiteLLM ayarı).
+3. CLI'ler: Codex (ChatGPT hesabı), Antigravity CLI `agy` (Google hesabı; Gemini CLI'nin yerine), OpenCode (varsayılan yerel `ollama/kodcu`; Windows'ta masaüstü CLI'si için README §21'deki `opencode.cmd`).
    Her birinde `--help` → gerekiyorsa yalnızca `araclar/ajanlar.json`.
 4. llm: `yerelai ajan ayar --telegram-dinle hayir` ve `--komut-anahtari` → çıkan anahtar `.env`'deki `YERELAI_ANAHTARI`.
    n8n kapsayıcısından `curl http://host.docker.internal:8790/v1/saglik` (ulaşmazsa docs/AJAN.md'deki `olaylar.host`).

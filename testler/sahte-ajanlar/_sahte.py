@@ -32,8 +32,8 @@ def _cagri_sayisi(kayit, ad):
 def calis(ad):
     argv = sys.argv[1:]
     kart = sys.stdin.read() if not sys.stdin.isatty() else ""
-    if ad == "opencode" and argv:
-        kart = argv[-1]
+    if ad == "opencode" and argv and not kart.strip():
+        kart = argv[-1]  # eski biçim: mesaj argüman olarak
     if ad == "antigravity" and "-p" in argv[:-1]:
         kart = argv[argv.index("-p") + 1]
     kayit = os.environ.get("SAHTE_KAYIT", "")
