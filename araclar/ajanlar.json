@@ -41,22 +41,24 @@
       "giris": "not logged in|please (?:run )?(?:codex )?login|unauthorized|authentication",
       "kota": true
     },
-    "gemini": {
+    "antigravity": {
       "tip": "cli",
-      "ad": "Gemini CLI",
-      "aciklama": "Gemini CLI (Google AI Pro hesabı girişi).",
-      "dogrula": "2026-11-08 doğrulandı (gemini-cli 0.67): --output-format json, --approval-mode plan|auto_edit, -m; stdin borulanınca etkileşimsiz çalışır.",
-      "komut": ["gemini", "--output-format", "json"],
-      "plan": ["--approval-mode", "plan"],
-      "yaz": ["--approval-mode", "auto_edit"],
-      "model": ["-m", "{model}"],
-      "son": [],
-      "kart": "stdin",
+      "ad": "Antigravity CLI",
+      "aciklama": "Google Antigravity CLI (komut: agy; Google hesabı girişi). Gemini CLI'nin yerine: abonelik modelleri (Gemini 4 Argon vb.) artık buradan.",
+      "dogrula": "2026-11-08 doğrulandı (agy 1.5.3): istem -p'nin değeridir (stdin okunmaz), --output-format json → response / status / error / num_turns, --mode plan|accept-edits, --model. Modeller: agy models.",
+      "komut": ["agy", "--output-format", "json"],
+      "plan": ["--mode", "plan"],
+      "yaz": ["--mode", "accept-edits"],
+      "model": ["--model", "{model}"],
+      "varsayilan_model": "gemini-4-argon-medium",
+      "son": ["-p", "{kart}"],
+      "kart": "arg",
       "cikti": "json",
       "sonuc_alani": "response",
       "hata_alani": "error",
+      "tur_alani": "num_turns",
       "limit": "quota|resource.?exhausted|rate.?limit|too many requests|\\b429\\b|usage limit",
-      "giris": "not logged in|login required|authenticat|unauthorized|api key not valid|auth method",
+      "giris": "not logged in|login required|sign in|authenticat|unauthorized|api key not valid",
       "kota": true
     },
     "opencode": {
@@ -90,19 +92,19 @@
       "sistem": "Kısa ve maddeli Türkçe özet yaz. Uydurma; metinde olmayanı ekleme."
     },
     "kucuk-kod": {
-      "zincir": ["opencode", "codex", "gemini"],
+      "zincir": ["opencode", "codex", "antigravity"],
       "yazar": true, "inceleme": true, "yukselt": "kod"
     },
     "kod": {
-      "zincir": ["claude", "codex", "gemini"],
+      "zincir": ["claude", "codex", "antigravity"],
       "yazar": true, "inceleme": true
     },
     "plan": {
-      "zincir": ["claude", "gemini"],
+      "zincir": ["claude", "antigravity"],
       "yazar": false, "inceleme": false
     },
     "arastirma": {
-      "zincir": ["gemini", "claude"],
+      "zincir": ["antigravity", "claude"],
       "yazar": false, "inceleme": false
     },
     "magaza": {
@@ -115,7 +117,7 @@
 
   "inceleme": {
     "_aciklama": "Kod değiştiren maddeler testten sonra yalnızca diff ile incelenir. Yazan ajan inceleyemez (zincirden çıkarılır).",
-    "zincir": ["claude", "codex", "gemini"],
+    "zincir": ["claude", "codex", "antigravity"],
     "max_tur": 8,
     "max_bayt": 40960
   }

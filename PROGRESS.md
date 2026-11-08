@@ -8,11 +8,11 @@
 ## Ne
 Yerel n8n (Docker, 127.0.0.1) + 28 workflow (mail, Telegram botu, görev, bütçe, GitHub, canlı hata analisti,
 iş kuyruğu) + orkestratör: LiteLLM (`yerel-hizli`, `yerel-kod`, `nvidia-kod`, `gemini-hizli`), ajan zinciri
-(claude/codex/gemini/opencode), `araclar/ajan-kuyrugu.py`, `araclar/otopilot.py`. Beyin: llm deposundaki yerelai/Ollama.
+(claude/codex/antigravity/opencode), `araclar/ajan-kuyrugu.py`, `araclar/otopilot.py`. Beyin: llm deposundaki yerelai/Ollama.
 
 ## Durum (2026-11-07)
 - Testler bu oturumda koşuldu: `kod-testleri.js` **270/270** · `ajan_testleri.py` **40 OK** · `otopilot_testleri.py` **18 OK**.
-- Gerçek n8n 2.35.3 + sahte Ollama ile 27/28 uçtan uca denendi. **Gerçek** Telegram, LiteLLM, Codex/Gemini/OpenCode
+- Gerçek n8n 2.35.3 + sahte Ollama ile 27/28 uçtan uca denendi. **Gerçek** Telegram, LiteLLM, Codex/Antigravity/OpenCode
   bayrakları ve Docker→`host.docker.internal:8790` erişimi doğrulanmadı.
 - 01–26 hiçbir zaman gerçek n8n'de tek tek çalıştırılmadı (YAPILACAKLAR N2 kontrol listesi).
 

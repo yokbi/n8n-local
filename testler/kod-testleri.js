@@ -2105,11 +2105,11 @@ console.log('05 — /ajanlar, /pr, /incele, /y (yerelai)');
     const t = sabitZaman('2026-11-07T10:00:00Z', () => bot('/ajanlar', { ajan: { data: {
       codex: { limit_bitis: '2026-11-07T09:00:00Z', son_hata: null, son_kullanim: '2026-11-07T08:05:00Z' },
       claude: { limit_bitis: '2026-11-07T12:30:00Z', son_hata: 'usage limit reached', son_kullanim: '2026-11-07T09:58:00Z' },
-      gemini: { limit_bitis: Date.parse('2026-11-08T06:00:00Z') / 1000 },
+      antigravity: { limit_bitis: Date.parse('2026-11-08T06:00:00Z') / 1000 },
       opencode: {},
     } } }).yanitlar[0].text);
     for (const p of ['2 tanesi limitte', '⏸ claude — limitte, açılış: bugün 15:30 (2 sa 30 dk sonra)', '⚠️ son hata: usage limit reached',
-      '⏸ gemini — limitte, açılış: yarın 09:00', '✅ codex — kullanılabilir', 'son kullanım: bugün 11:05', '✅ opencode — kullanılabilir'])
+      '⏸ antigravity — limitte, açılış: yarın 09:00', '✅ codex — kullanılabilir', 'son kullanım: bugün 11:05', '✅ opencode — kullanılabilir'])
       if (!t.includes(p)) throw new Error(p + ' yok:\n' + t);
     if (t.indexOf('claude') > t.indexOf('codex')) throw new Error('limittekiler önce gelmeli');
     const h = sabitZaman('2026-11-07T10:00:00Z', () => bot('/ajanlar', { ajan: { data: { ajanlar: { claude: { limit_bitis: null } } } } }).yanitlar[0].text);

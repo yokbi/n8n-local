@@ -8,7 +8,7 @@ n8n'e bildirilir. Kullanım limiti dolarsa madde geri sıraya konur; `--surekli`
 ile çalıştırıcı bekler ve kaldığı yerden devam eder. Git dalı, test ve
 inceleme yalnızca `--inceleme` verilirse yapılır.
 
-Türe göre ajan seçimi (Codex, Gemini, OpenCode, LiteLLM), testler ve inceleme
+Türe göre ajan seçimi (Codex, Antigravity, OpenCode, LiteLLM), testler ve inceleme
 için yeni giriş noktası: python3 araclar/ajan-kuyrugu.py
 
 Yalnızca Python standart kütüphanesi gerekir. Claude Code kurulu ve giriş

@@ -7,7 +7,7 @@ ajanı atlayıp zincirde sıradakine geçmek, local-files/ajan-durum.json'u
 (n8n'in /ajanlar komutu okur) güncel tutmak.
 
 Ajan türleri:
-  cli    — abonelik girişiyle çalışan komut (claude, codex, gemini, opencode)
+  cli    — abonelik girişiyle çalışan komut (claude, codex, antigravity = agy, opencode)
   model  — litellm:<takma ad>; model_istemci.chat ile yalnızca metin üretir
 """
 

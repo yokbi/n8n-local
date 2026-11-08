@@ -1399,15 +1399,15 @@ içindedir; sırayı kod değiştirmeden oradan değiştirebilirsiniz.
 | Tür | İlk ajan → yedekler | Son kontrol |
 |---|---|---|
 | `ozet` | LiteLLM `yerel-hizli` → `gemini-hizli` | yok |
-| `kucuk-kod` | OpenCode (`nvidia-kod`) → Codex CLI → Gemini CLI | test + inceleme |
-| `kod` | Claude Code → Codex CLI → Gemini CLI | test + inceleme |
-| `plan` | Claude Code (plan modu) → Gemini CLI | yok |
-| `arastirma` | Gemini CLI → Claude Code (plan modu) | yok |
+| `kucuk-kod` | OpenCode (`nvidia-kod`) → Codex CLI → Antigravity CLI | test + inceleme |
+| `kod` | Claude Code → Codex CLI → Antigravity CLI | test + inceleme |
+| `plan` | Claude Code (plan modu) → Antigravity CLI | yok |
+| `arastirma` | Antigravity CLI → Claude Code (plan modu) | yok |
 | `magaza` | LiteLLM `yerel-hizli` → `gemini-hizli` | her zaman sizin onayınız (yalnızca taslak) |
 
 Tür yoksa `local-files/turler.json` anahtar kelime kuralları denenir, o da
 tutmazsa (ya da tür geçersizse) `kod` sayılır. Abonelik ajanları (Claude
-Code, Codex, Gemini CLI) kendi girişleriyle çalışır; yalnızca API modelleri
+Code, Codex, Antigravity CLI) kendi girişleriyle çalışır; yalnızca API modelleri
 LiteLLM'den (`docker compose up -d` → `litellm` servisi, `litellm/config.yaml`) geçer.
 
 ```bash
@@ -1436,7 +1436,7 @@ python3 araclar/ajan-kuyrugu.py --projeler projeler.json --yaz --surekli   # kuy
 4. Testler geçince **yalnızca değişiklik** (kart + kabul ölçütleri +
    `git diff --stat` + diff, en fazla 40 KB; büyükse "kısmi") başka bir ajana
    inceletilir: Claude plan modunda, en fazla 8 tur; maddeyi Claude yazdıysa
-   Codex, o yoksa Gemini. İstem: `araclar/inceleme-istemi.md`.
+   Codex, o yoksa Antigravity. İstem: `araclar/inceleme-istemi.md`.
    `onay` → madde biter · `duzelt` → notlar yazana bir kez, sonra test + inceleme
    yeniden · `reddet`, okunamayan cevap ya da inceleyen yok → madde
    `inceleme` durumunda sizi bekler (`/incele <id> onay|reddet|duzelt <not>`).
@@ -1459,7 +1459,13 @@ OpenCode'u LiteLLM'e bağlamak için `~/.config/opencode/opencode.json`
   "models": {"nvidia-kod": {"name": "nvidia-kod"}}}}}
 ```
 
-Codex, Gemini ve OpenCode bayrakları `araclar/ajanlar.json`'da
+Antigravity CLI (`agy`) Gemini CLI'nin yerini aldı: Google hesabıyla abonelik
+modelleri (Gemini 4 Argon vb.) artık oradan kullanılır. Kurulum (Windows):
+`winget install --id Google.AntigravityCLI --scope user`, ilk `agy` çalıştırmasında
+Google girişi; modeller `agy models`. İstem stdin'den değil `-p`'nin değerinden
+gider. LiteLLM'deki `gemini-hizli` ise API anahtarıyla çalışır, bundan bağımsızdır.
+
+Codex, Antigravity ve OpenCode bayrakları `araclar/ajanlar.json`'da
 `"dogrula"` notuyla durur: kurulumdan sonra her birinde `--help` ile
 kontrol edin, gerekirse yalnızca o dosyayı düzeltin. Eski
 `araclar/claude-kuyrugu.py` aynı bayraklarla çalışmaya devam eder (yalnızca

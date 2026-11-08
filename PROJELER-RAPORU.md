@@ -30,7 +30,7 @@ ortam denemeleri** (cihaz, anahtar, hesap, karar). Gerçek kullanıcıya en yak�
 ```
 Telegram ──▶ n8n (workflow 05, tek dinleyici)
                ├─ /is tur=… proje: …  ──▶ 28 İş Kuyruğu ──(yerel model maddeler)──▶ ajan-kuyrugu.py
-               │                                         └─ her madde = kısa ajan oturumu (claude/codex/gemini/opencode)
+               │                                         └─ her madde = kısa ajan oturumu (claude/codex/antigravity/opencode)
                │                                            → oto/is-<id> dalı, test, diff incelemesi, /pr <id>
                ├─ /oto <depo> ──▶ otopilot.py: `oto` etiketli issue'ları sırayla yapar, PR açar
                ├─ /yorumlar /magaza /github /brifing ──▶ yerelai POST /v1/komut (llm deposu)
