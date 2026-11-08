@@ -7,7 +7,7 @@ ajanı atlayıp zincirde sıradakine geçmek, local-files/ajan-durum.json'u
 (n8n'in /ajanlar komutu okur) güncel tutmak.
 
 Ajan türleri:
-  cli    — abonelik girişiyle çalışan komut (claude, codex, gemini, opencode)
+  cli    — abonelik girişiyle çalışan komut (claude, codex, antigravity = agy, opencode)
   model  — litellm:<takma ad>; model_istemci.chat ile yalnızca metin üretir
 """
 
@@ -248,7 +248,12 @@ class Durum:
 # ── tek ajan çalıştırma ─────────────────────────────────────────────────────
 
 def komut_kur(tanim: dict, mod: str, kart: str, max_tur: int = 30, model: str = ""):
-    """(argv, stdin_metni). mod: 'plan' | 'yaz'."""
+    """(argv, stdin_metni). mod: 'plan' | 'yaz'.
+    '<mod>_on_ek' (ör. plan_on_ek) karta önden eklenir: kendi plan modu olmayan ajanlar
+    (codex'te yalnızca salt okunur kum havuzu var) işi yapmaya çalışmak yerine plan yazsın."""
+    on_ek = str(tanim.get(mod + "_on_ek") or "").strip()
+    if on_ek:
+        kart = on_ek + "\n\n" + kart
     model = model or tanim.get("varsayilan_model") or ""
     yer = {"{max_tur}": str(max_tur), "{model}": model, "{kart}": kart}
 

@@ -1,7 +1,7 @@
 """Sahte ajan komutlarının ortak davranışı (testler/ajan_testleri.py).
 
-Davranış ortam değişkeniyle seçilir: SAHTE_CLAUDE, SAHTE_CODEX, SAHTE_GEMINI,
-SAHTE_OPENCODE. Değer ';' ile ayrılmış bir sıra olabilir: n. çağrı n. kipi
+Davranış ortam değişkeniyle seçilir: SAHTE_CLAUDE, SAHTE_CODEX, SAHTE_ANTIGRAVITY,
+SAHTE_OPENCODE. (Antigravity'nin komutu `agy`; istemi stdin'den değil -p'nin değerinden alır.) Değer ';' ile ayrılmış bir sıra olabilir: n. çağrı n. kipi
 kullanır (liste biterse sonuncusu). Her çağrı SAHTE_KAYIT/cagrilar.jsonl'e yazılır.
 
 Kipler:
@@ -34,6 +34,8 @@ def calis(ad):
     kart = sys.stdin.read() if not sys.stdin.isatty() else ""
     if ad == "opencode" and argv:
         kart = argv[-1]
+    if ad == "antigravity" and "-p" in argv[:-1]:
+        kart = argv[argv.index("-p") + 1]
     kayit = os.environ.get("SAHTE_KAYIT", "")
     n = _cagri_sayisi(kayit, ad) if kayit else 0
     kipler = (os.environ.get("SAHTE_" + ad.upper()) or "basari").split(";")
@@ -47,8 +49,9 @@ def calis(ad):
         if ad == "claude":
             print(json.dumps({"type": "result", "subtype": "error_during_execution" if hata else "success",
                               "is_error": hata, "result": metin, "total_cost_usd": 0.25, "num_turns": 4}))
-        elif ad == "gemini":
-            print(json.dumps({"response": metin, "stats": {}} if not hata else {"error": {"message": metin}}))
+        elif ad == "antigravity":
+            print(json.dumps({"status": "SUCCESS", "response": metin, "num_turns": 2} if not hata else
+                             {"status": "ERROR", "response": "", "error": metin}))
         else:
             print(metin, file=sys.stderr if hata else sys.stdout)
         sys.exit(kod)

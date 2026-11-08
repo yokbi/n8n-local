@@ -5,10 +5,10 @@ Her madde yeni ve kısa bir oturumda yalnızca kendi kartıyla çalışır. Ajan
 türü seçer (araclar/ajanlar.json → yonlendirme):
 
     ozet       → litellm:yerel-hizli → litellm:gemini-hizli
-    kucuk-kod  → opencode (nvidia-kod) → codex → gemini      (test + inceleme)
-    kod        → claude → codex → gemini                     (test + inceleme)
-    plan       → claude (plan modu) → gemini
-    arastirma  → gemini → claude (plan modu)
+    kucuk-kod  → opencode (nvidia-kod) → codex → antigravity (test + inceleme)
+    kod        → claude → codex → antigravity                (test + inceleme)
+    plan       → claude (plan modu) → antigravity
+    arastirma  → antigravity → claude (plan modu)
     magaza     → litellm:yerel-hizli → litellm:gemini-hizli  (yalnızca taslak, onay sizde)
 
 Limite takılan ajan local-files/ajan-durum.json'a yazılır ve süre dolana dek
@@ -514,7 +514,7 @@ class Calistirici:
                       if kismi else ""),
                      ("{{KART}}", is_["kart"]), ("{{KABUL}}", kabul), ("{{STAT}}", stat), ("{{DIFF}}", govde)):
             istem = istem.replace(k, v)
-        zincir = list(ayar.get("zincir") or ["claude", "codex", "gemini"])
+        zincir = list(ayar.get("zincir") or ["claude", "codex", "antigravity"])
         print(f"  🔎 inceleme ({', '.join(z for z in zincir if z not in yazanlar)})" + (" · kısmi" if kismi else ""),
               flush=True)
         s = toplam.ekle(self.calistir(zincir, istem, klasor, "plan", max_tur=int(ayar.get("max_tur") or 8),

@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## 🧾 İş kuyruğu — büyük işi ajanlara madde madde yaptırır\n\nBüyük bir işi tek seferde verince bağlam büyür, token biter. Burada\n**yerel model** (Ollama) işi kısa maddelere böler; her madde **türüne göre\nseçilen ajanın** (Claude Code, Codex, Gemini, OpenCode, yerel model) **ayrı ve\nkısa bir oturumunda, sırayla** yapılır ve takip edilir.\n\n```\n/is web-app: giriş sayfasına \"şifremi unuttum\" ekle\n/is tur=kucuk-kod web-app: README'ye kurulum bölümü ekle\n/kuyruk        → planlar, ilerleme, tür ve son ajan\n/isdevam 4     → duran planı kaldığı yerden sürdür\n/isiptal 4     → planı iptal et\n/incele 4 onay | reddet | duzelt <not>\n/pr 4          → işin dalından taslak PR\n```\n\n**Tür** (`ozet, kucuk-kod, kod, plan, arastirma, magaza`): önce mesajdaki\n`tur=`, sonra `local-files/turler.json` anahtar kelimeleri, sonra yerel\nmodelin tahmini; hiçbiri yoksa / geçersizse **kod**. Eski kayıtlar = kod.\n\n| Olay | Ne olur |\n|---|---|\n| Madde bitti | ✅ özet + tür, ajan, test, inceleme, dal |\n| Madde başarısız | ❌ plan durur, `/isdevam` bekler |\n| Son kontrol onaylamadı | 🔍 madde `inceleme`de, plan durur, `/incele` bekler |\n| Kullanım limiti doldu | ⏸ madde geri sıraya, sonra aynı yerden |\n| Son madde bitti | 🏁 toplam maliyet; `/pr` ile taslak PR |\n\nCanlı hatalar da kuyruğa girebilir: `/olaykuyruk 7` (workflow 27).",
+        "content": "## 🧾 İş kuyruğu — büyük işi ajanlara madde madde yaptırır\n\nBüyük bir işi tek seferde verince bağlam büyür, token biter. Burada\n**yerel model** (Ollama) işi kısa maddelere böler; her madde **türüne göre\nseçilen ajanın** (Claude Code, Codex, Antigravity, OpenCode, yerel model) **ayrı ve\nkısa bir oturumunda, sırayla** yapılır ve takip edilir.\n\n```\n/is web-app: giriş sayfasına \"şifremi unuttum\" ekle\n/is tur=kucuk-kod web-app: README'ye kurulum bölümü ekle\n/kuyruk        → planlar, ilerleme, tür ve son ajan\n/isdevam 4     → duran planı kaldığı yerden sürdür\n/isiptal 4     → planı iptal et\n/incele 4 onay | reddet | duzelt <not>\n/pr 4          → işin dalından taslak PR\n```\n\n**Tür** (`ozet, kucuk-kod, kod, plan, arastirma, magaza`): önce mesajdaki\n`tur=`, sonra `local-files/turler.json` anahtar kelimeleri, sonra yerel\nmodelin tahmini; hiçbiri yoksa / geçersizse **kod**. Eski kayıtlar = kod.\n\n| Olay | Ne olur |\n|---|---|\n| Madde bitti | ✅ özet + tür, ajan, test, inceleme, dal |\n| Madde başarısız | ❌ plan durur, `/isdevam` bekler |\n| Son kontrol onaylamadı | 🔍 madde `inceleme`de, plan durur, `/incele` bekler |\n| Kullanım limiti doldu | ⏸ madde geri sıraya, sonra aynı yerden |\n| Son madde bitti | 🏁 toplam maliyet; `/pr` ile taslak PR |\n\nCanlı hatalar da kuyruğa girebilir: `/olaykuyruk 7` (workflow 27).",
         "width": 540,
         "height": 980
       },
@@ -203,7 +203,7 @@
         "url": "={{ String($env.OLLAMA_URL || 'http://ollama:11434').replace(/\\/+$/, '') + '/api/chat' }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ model: $json.model, messages: $json.mesajlar, stream: false, format: 'json', options: { temperature: 0.2, num_predict: 900 } }) }}",
+        "jsonBody": "={{ JSON.stringify({ model: $json.model, messages: $json.mesajlar, stream: false, think: false, format: 'json', options: { temperature: 0.2, num_predict: 900 } }) }}",
         "options": {
           "timeout": 300000
         }

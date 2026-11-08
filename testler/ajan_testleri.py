@@ -3,7 +3,7 @@
 
     python3 testler/ajan_testleri.py
 
-Sahte claude / codex / gemini / opencode / gh komutları (testler/sahte-ajanlar/)
+Sahte claude / codex / agy (antigravity) / opencode / gh komutları (testler/sahte-ajanlar/)
 PATH'in başına konur; LiteLLM yerine testler/sahte_litellm.py, n8n yerine
 buradaki sahte /webhook/kuyruk sunucusu çalışır. Git işlemleri geçici
 klasördeki gerçek depolarda (uzak depo = yerel bare depo) denenir.
@@ -215,7 +215,7 @@ class Temel(unittest.TestCase):
 class Yonlendirme(Temel):
     def test_her_tur_tablodaki_ilk_ajana_gider(self):
         beklenen = {"ozet": "litellm:yerel-hizli", "kucuk-kod": "opencode", "kod": "claude", "plan": "claude",
-                    "arastirma": "gemini", "magaza": "litellm:yerel-hizli"}
+                    "arastirma": "antigravity", "magaza": "litellm:yerel-hizli"}
         isler = [madde(no=i + 1, tur=t) for i, t in enumerate(beklenen)]
         sonuclar = self.calistir(isler)
         self.assertEqual([s["ajan"] for s in sonuclar], list(beklenen.values()))
@@ -285,7 +285,7 @@ class Limitler(Temel):
         self.assertAlmostEqual(bitis.timestamp(), time.time() + 600, delta=10)
 
     def test_zincirin_hepsi_limitte_madde_geri_siraya(self):
-        self.ortam(SAHTE_CLAUDE="limit", SAHTE_CODEX="limit", SAHTE_GEMINI="limit",
+        self.ortam(SAHTE_CLAUDE="limit", SAHTE_CODEX="limit", SAHTE_ANTIGRAVITY="limit",
                    SAHTE_LIMIT_MESAJ="429 too many requests, try again in 2 hours")
         sonuclar = self.calistir([madde(tur="kod"), madde(no=2, tur="kod")])
         self.assertEqual(len(sonuclar), 1, "limitte çalıştırıcı durur (--surekli yok)")
@@ -306,9 +306,9 @@ class Limitler(Temel):
     def test_kurulu_olmayan_ve_giris_sorunu_atlanir(self):
         self.ortam(AJAN_KAPALI="opencode", SAHTE_CODEX="girissiz")
         s = self.calistir([madde(tur="kucuk-kod")])[0]
-        self.assertEqual(s["ajan"], "gemini")
+        self.assertEqual(s["ajan"], "antigravity")
         self.assertIn("Please run /login", self.durum()["codex"]["son_hata"])
-        self.ortam(AJAN_KAPALI="claude,codex,gemini")
+        self.ortam(AJAN_KAPALI="claude,codex,antigravity")
         s = self.calistir([madde(no=2, tur="kod")])[0]
         self.assertFalse(s["basarili"])
         self.assertNotIn("limit", s)
@@ -457,20 +457,20 @@ class YazmaModu(Temel):
         self.assertIn("okunamadı", s["ozet"])
 
     def test_inceleyen_yazan_olmaz(self):
-        self.ortam(SAHTE_CLAUDE="yaz", SAHTE_GEMINI="onay", AJAN_KAPALI="codex")
+        self.ortam(SAHTE_CLAUDE="yaz", SAHTE_ANTIGRAVITY="onay", AJAN_KAPALI="codex")
         s = self.calistir([madde(tur="kod")], "--yaz")[0]
-        self.assertEqual(s["inceleme"]["inceleyen"], "gemini", "Claude yazdı, Codex yok → Gemini")
-        # Claude limitte: Codex yazar, inceleme Claude'a gidemez → Gemini
+        self.assertEqual(s["inceleme"]["inceleyen"], "antigravity", "Claude yazdı, Codex yok → Antigravity")
+        # Claude limitte: Codex yazar, inceleme Claude'a gidemez → Antigravity
         self.ortam(AJAN_KAPALI="", SAHTE_CODEX="yaz", SAHTE_LIMIT_MESAJ="usage limit reached|%d" % (time.time() + 3600))
         aj.json_yaz(self.yerel / "ajan-durum.json",
                     {"claude": {"limit_bitis": op.iso(op.simdi() + timedelta(hours=1))}})
         s = self.calistir([madde(id_=8, tur="kod")], "--yaz")[0]
-        self.assertEqual((s["ajan"], s["inceleme"]["inceleyen"]), ("codex", "gemini"))
+        self.assertEqual((s["ajan"], s["inceleme"]["inceleyen"]), ("codex", "antigravity"))
         self.assertTrue(s["yedege_gecildi"])
         self.assertEqual(s["dal"], "oto/is-8")
 
     def test_inceleyen_yoksa_atlanmaz(self):
-        self.ortam(SAHTE_CLAUDE="yaz", AJAN_KAPALI="codex,gemini")
+        self.ortam(SAHTE_CLAUDE="yaz", AJAN_KAPALI="codex,antigravity")
         s = self.calistir([madde(tur="kod")], "--yaz")[0]
         self.assertTrue(s["kullanici_incelemesi"])
         self.assertEqual(s["inceleme"]["karar"], "yok")
@@ -630,16 +630,37 @@ class SafMantik(unittest.TestCase):
         self.assertIsNone(girdi)
         argv, _ = aj.komut_kur(k.tanim("codex"), "yaz", "KART")
         self.assertEqual(argv[-1], "-")
-        for ad in ("codex", "gemini", "opencode"):
-            self.assertIn("yarın --help ile doğrula", k.tanim(ad)["dogrula"])
+        self.assertNotIn("--full-auto", argv)
+        self.assertEqual(argv[argv.index("-m") + 1], "gpt-6-luna")
+        _, girdi = aj.komut_kur(k.tanim("codex"), "yaz", "KART")
+        self.assertEqual(girdi, "KART")  # yazma modunda ön ek yok
+        _, girdi = aj.komut_kur(k.tanim("codex"), "plan", "KART")
+        self.assertTrue(girdi.startswith("PLAN MODU") and girdi.endswith("\n\nKART"))
+        _, girdi = aj.komut_kur(k.tanim("claude"), "plan", "KART")
+        self.assertEqual(girdi, "KART")  # claude'un kendi plan modu var
+        # agy istemi stdin'den okumaz: kart -p'nin değeri olarak en sonda gider.
+        argv, girdi = aj.komut_kur(k.tanim("antigravity"), "plan", "KART")
+        self.assertEqual(argv[1:], ["--output-format", "json", "--mode", "plan",
+                                    "--model", "gemini-4-argon-medium", "-p", "KART"])
+        self.assertIsNone(girdi)
+        argv, _ = aj.komut_kur(k.tanim("antigravity"), "yaz", "KART")
+        self.assertIn("accept-edits", argv)
+        self.assertNotIn("gemini", aj.Kayit().ajanlar)
+        for ad in ("codex", "antigravity", "opencode"):
+            self.assertIn("doğrulandı", k.tanim(ad)["dogrula"])
         self.assertEqual(set(k.yonlendirme), set(aj.TURLER))
 
     def test_sonuc_yorumla(self):
         k = aj.Kayit()
-        g = aj.sonuc_yorumla("gemini", k.tanim("gemini"), 0, json.dumps({"response": "cevap", "stats": {}}), "")
-        self.assertEqual((g["basarili"], g["ozet"]), (True, "cevap"))
-        g = aj.sonuc_yorumla("gemini", k.tanim("gemini"), 1, json.dumps({"error": {"message": "Quota exceeded"}}), "")
+        t = k.tanim("antigravity")
+        # agy 1.5.3'ün gerçek çıktı biçimi
+        g = aj.sonuc_yorumla("antigravity", t, 0, json.dumps(
+            {"conversation_id": "x", "status": "SUCCESS", "response": "cevap\n", "num_turns": 3}), "")
+        self.assertEqual((g["basarili"], g["ozet"], g["tur_sayisi"]), (True, "cevap", 3))
+        g = aj.sonuc_yorumla("antigravity", t, 1, json.dumps(
+            {"conversation_id": "", "status": "ERROR", "response": "", "error": "Quota exceeded"}), "")
         self.assertTrue(g["limit"])
+        self.assertFalse(g["basarili"])
         c = aj.sonuc_yorumla("claude", k.tanim("claude"), 0, json.dumps({"result": "usage limit metni ama başarılı"}), "")
         self.assertFalse(c["limit"])
         c = aj.sonuc_yorumla("codex", k.tanim("codex"), 1, "", "ERROR: You've hit your usage limit. Try again in 3 hours")
