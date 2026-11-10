@@ -1,3 +1,5 @@
+> **Arşiv notu (2026-11-10):** Bu rapor ana daldaki son commit'lerin gerisinde kalmıştır; yazıldıktan sonra yapılan işler burada yoktur. Güncel durum için: PROGRESS.md.
+
 # Durum Raporu — n8n-local
 
 **Denetim tarihi:** 2026-09-07 · **Güncelleme:** 2026-09-23 · **Depo:** https://github.com/yokbi/n8n-local
