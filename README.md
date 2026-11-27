@@ -52,6 +52,7 @@ Panel yalnızca `127.0.0.1`'e bağlıdır: ağdaki başka cihazlar siz istemedik
 19. [Güncelleme](#19-güncelleme)
 20. [Otopilot: issue'ları Claude'a sırayla yaptırma](#20-otopilot-issueları-claudea-sırayla-yaptırma)
 21. [Ajan çalıştırıcısı: iş kuyruğunu türe göre ajanlara dağıtma](#21-ajan-çalıştırıcısı-iş-kuyruğunu-türe-göre-ajanlara-dağıtma)
+22. [Canlı hatalar ve iş kuyruğu (workflow 27–28)](#22-canlı-hatalar-ve-iş-kuyruğu-workflow-2728)
 
 ---
 
@@ -1391,7 +1392,7 @@ Ayar değiştirince servisi yeniden başlatın: `python3 araclar/otopilot.py --k
 
 ## 21. Ajan çalıştırıcısı: iş kuyruğunu türe göre ajanlara dağıtma
 
-Workflow 28'in maddelerini (`/is proje: …`) bilgisayarınızda **tek tek**
+Workflow 28'in (§22.2) maddelerini (`/is proje: …`) bilgisayarınızda **tek tek**
 çalıştırır. Ajanı maddenin **türü** seçer; ilk ajan kullanım limitindeyse
 zincirde sıradakine geçilir. Tablo `araclar/ajanlar.json` → `yonlendirme`
 içindedir; sırayı kod değiştirmeden oradan değiştirebilirsiniz.
@@ -1478,3 +1479,54 @@ kontrol edin, gerekirse yalnızca o dosyayı düzeltin. Eski
 `araclar/claude-kuyrugu.py` aynı bayraklarla çalışmaya devam eder (yalnızca
 Claude; git dalı, test ve inceleme ancak `--inceleme` ile). Testler:
 `python3 testler/ajan_testleri.py` (sahte ajanlarla, ağsız).
+
+## 22. Canlı hatalar ve iş kuyruğu (workflow 27–28)
+
+İkisi de Telegram botu (05) üzerinden kullanılır. Kurulum ortak: yeniden içe
+aktarın, 05'te **Olay Workflow'una İlet (Bot)** → 27 ve **Kuyruk Workflow'una
+İlet (Bot)** → 28 seçin (§13.6), 27'de **Kuyruk Workflow'una İlet** → 28;
+hedefi boş kalan "İlet" düğümünü devre dışı bırakın, sonra **Publish**.
+Ayrıntılı tablolar workflow içindeki not kutularındadır.
+
+### 22.1 Canlı hata analisti (workflow 27)
+
+Canlı projelerden gelen hataları toplar, **aynı hatayı tek kayıtta birleştirir**
+(500 kez gelse de bir bildirim) ve yeni olanları yerel modelle (Ollama) ön
+analizden geçirip Telegram'a yollar: 🚨 yeni · 🔁 kapattığınız hata geri döndü ·
+📈 sayı 10/100/1000'i geçti · ✅ kaynak "çözüldü" dedi.
+
+```bash
+curl -X POST http://localhost:5678/webhook/olay \
+  -H 'Content-Type: application/json' -H "x-webhook-anahtari: $WEBHOOK_ANAHTARI" \
+  -d '{"proje":"web-app","ortam":"production","mesaj":"TypeError: x is undefined"}'
+curl http://localhost:5678/webhook/olaylar        # açık olaylar (JSON)
+```
+
+- Sentry webhook'u ve Alertmanager/Grafana `alerts[]` biçimi doğrudan tanınır.
+  Sentry yoklaması için `local-files/hata-kaynaklari.json` + `.env`'de `SENTRY_TOKEN`
+  (10 dakikada bir; bir projenin ilk yoklaması sessizdir).
+- `.env`: `OLLAMA_URL`, `WEBHOOK_ANAHTARI`; isteğe bağlı `OLAY_MODEL`, `OLAY_AI=0` (analizi kapatır).
+  Yerel AI kapalıysa bildirim analizsiz gelir.
+- Telegram: `/olaylar` · `/olay 7` (Claude için kısa görev kartı) ·
+  `/olaykapat 7 neden: …; çözüm: …` · `/olaysessiz 7` · `/olayac 7` · `/olaykuyruk 7` (kartı 28'e koyar).
+- Kapatılan her olay `local-files/egitim-verisi.json`'a örnek ekler (llm deposundaki `ince-ayar/` ile kendi modeliniz).
+
+### 22.2 İş kuyruğu (workflow 28)
+
+Büyük bir işi yerel model kısa maddelere böler; her madde **türüne** göre
+seçilen ajanın ayrı, kısa bir oturumunda sırayla yapılır (bağlam ve token küçük kalır).
+Maddeleri bilgisayarınızdaki çalıştırıcı alır: §21 (`araclar/ajan-kuyrugu.py`).
+
+```
+/is web-app: giriş sayfasına "şifremi unuttum" ekle
+/is tur=kucuk-kod web-app: README'ye kurulum bölümü ekle
+/kuyruk · /isdevam 4 · /isiptal 4 · /incele 4 onay|reddet|duzelt <not> · /pr 4
+```
+
+- Tür (`ozet, kucuk-kod, kod, plan, arastirma, magaza`): mesajdaki `tur=` →
+  `local-files/turler.json` (isteğe bağlı, `turler.ornek.json`'dan kopyalayın) → yerel model → `kod`.
+- Telegram'a düşenler: ✅ madde bitti · ❌ başarısız (plan durur, `/isdevam` bekler) ·
+  🔍 son kontrol onaylamadı (`/incele` bekler) · ⏸ kullanım limiti (madde geri sıraya) · 🏁 plan bitti.
+- 3 saattir sonuç bildirmeyen madde tekrar verilmez; plan durur.
+- Doğrudan API: `POST /webhook/kuyruk` gövdesinde `islem` (`liste`, `is`, `ekle`, `al`, `sonuc`,
+  `devam`, `iptal`, `incele`, `pr`, `komutlar`, `pr_sonuc`); alanlar 28'in "Kurulum" not kutusunda.

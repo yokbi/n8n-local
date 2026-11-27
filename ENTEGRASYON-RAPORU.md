@@ -81,7 +81,6 @@ yerine ~1-2 KB kart gider, her iş uzun bir sohbet yerine kendi kısa oturumunda
 
 ## Sonraki adımlar
 - Telegram erişimi olan bir makinede botun ilk çalıştırmasını ve bildirimleri doğrulamak.
-- README'ye §20 (canlı hatalar ve iş kuyruğu) bölümü; şimdilik ayrıntı workflow içi not kutularında.
 
 ---
 
