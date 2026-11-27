@@ -123,7 +123,8 @@
         360,
         240
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -138,7 +139,8 @@
         540,
         240
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -153,7 +155,8 @@
         720,
         240
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -168,7 +171,8 @@
         900,
         240
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -183,7 +187,8 @@
         1080,
         240
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -198,7 +203,8 @@
         1260,
         240
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -213,7 +219,8 @@
         1440,
         240
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -228,7 +235,8 @@
         1620,
         240
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -243,7 +251,8 @@
         1800,
         240
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -258,7 +267,8 @@
         1980,
         240
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -273,7 +283,8 @@
         2160,
         240
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -288,7 +299,8 @@
         2340,
         240
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -303,7 +315,8 @@
         2520,
         240
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -318,7 +331,8 @@
         2700,
         240
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -333,7 +347,8 @@
         2880,
         240
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -348,11 +363,12 @@
         3060,
         240
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
-        "jsCode": "// Son 7 günün özeti + önümüzdeki 7 gün. Diğer workflow'ların dosyalarını\n// YALNIZCA okur, hiçbir şey yazmaz. Bu yüzden bozuk dosyada durmaz:\n// o bölüm \"okunamadı\" diye yazılır, rapor yine gider. Dosyası olmayan bölüm\n// (o özelliği kurmadıysanız) sessizce atlanır.\nconst kaynak = $('Kaynağı Belirle').first().json;\nconst oku = (ad, alan) => {\n  const okuHata = $(ad + ' Oku (Rapor)').first().json.error;\n  const okuMesaj = okuHata ? String(okuHata.message || okuHata) : '';\n  if (/ENOENT|no such file|not found/i.test(okuMesaj)) return { yok: true, liste: [], veri: {} };\n  const cik = $(ad + ' Çıkar (Rapor)').first().json || {};\n  if (okuHata || cik.error) {\n    return { bozuk: okuMesaj || String(cik.error.message || cik.error), liste: [], veri: {} };\n  }\n  const veri = cik.data || cik;\n  return { liste: Array.isArray(veri[alan]) ? veri[alan].filter(Boolean) : [], veri };\n};\nconst G = oku('Görevleri', 'gorevler');\nconst H = oku('Harcamaları', 'harcamalar');\nconst B = oku('Bütçeyi', 'kategoriler');\nconst A = oku('Alışkanlıkları', 'aliskanliklar');\nconst N = oku('Notları', 'notlar');\nconst S = oku('Abonelikleri', 'abonelikler');\nconst T = oku('Tarihleri', 'tarihler');\nconst V = oku('Servisleri', 'servisler');\n\nconst esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));\nconst tl = (n) => Number(n).toLocaleString('tr-TR', { maximumFractionDigits: 0 }) + ' TL';\nconst iki = (n) => String(n).padStart(2, '0');\nconst anahtar = (d) => d.getFullYear() + '-' + iki(d.getMonth() + 1) + '-' + iki(d.getDate());\nconst zaman = (s) => { const t = new Date(s).getTime(); return Number.isFinite(t) ? t : NaN; };\nconst GUN = 86400000;\nconst simdi = Date.now();\nconst bugun = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; })();\nconst haftaBas = simdi - 7 * GUN;\nconst oncekiBas = simdi - 14 * GUN;\nconst kisaTarih = (d) => d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' });\nconst gunAdi = (d) => d.toLocaleDateString('tr-TR', { weekday: 'short', day: 'numeric', month: 'short' });\n\nconst bolumler = [];\nconst bolum = (baslik, satirlar) => bolumler.push({ baslik, satirlar });\nconst bozukBolum = (baslik, dosya, x) => { if (x.bozuk) { bolum(baslik, ['⚠️ ' + dosya + ' okunamadı: ' + x.bozuk]); return true; } return false; };\n\n// ── ✅ Görevler ──────────────────────────────────────────────────────────────\nif (!G.yok && !bozukBolum('✅ Görevler', 'gorevler.json', G)) {\n  const biten = G.liste.filter((g) => g.durum === 'tamam' && zaman(g.tamamlanma) >= haftaBas);\n  const eklenen = G.liste.filter((g) => zaman(g.olusturulma) >= haftaBas);\n  const acik = G.liste.filter((g) => g.durum !== 'tamam');\n  const s = [biten.length + ' tamamlandı · ' + eklenen.length + ' eklendi · ' + acik.length + ' açık'];\n  biten.slice(0, 5).forEach((g) => s.push('✓ ' + g.baslik));\n  if (biten.length > 5) s.push('… ve ' + (biten.length - 5) + ' tane daha');\n  bolum('✅ Görevler', s);\n}\n\n// ── 💸 Harcama + 🎯 Bütçe ────────────────────────────────────────────────────\nconst harcamalar = H.liste.filter((h) => typeof h.tutar === 'number' && (!h.paraBirimi || h.paraBirimi === 'TL'));\nif (!H.yok && !bozukBolum('💸 Harcama', 'harcamalar.json', H)) {\n  const bu = harcamalar.filter((h) => zaman(h.tarih) >= haftaBas && zaman(h.tarih) <= simdi);\n  const onceki = harcamalar.filter((h) => zaman(h.tarih) >= oncekiBas && zaman(h.tarih) < haftaBas);\n  const toplam = bu.reduce((t, h) => t + h.tutar, 0);\n  const oncekiToplam = onceki.reduce((t, h) => t + h.tutar, 0);\n  if (bu.length === 0) {\n    bolum('💸 Harcama', ['Bu hafta harcama kaydı yok.']);\n  } else {\n    let degisim = '';\n    if (oncekiToplam > 0) {\n      const y = Math.round(((toplam - oncekiToplam) / oncekiToplam) * 100);\n      degisim = ' (geçen hafta ' + tl(oncekiToplam) + ', ' + (y > 0 ? '▲ %' + y : y < 0 ? '▼ %' + -y : 'aynı') + ')';\n    }\n    const s = [tl(toplam) + ', ' + bu.length + ' kayıt' + degisim];\n    [...bu].sort((a, b) => b.tutar - a.tutar).slice(0, 3)\n      .forEach((h) => s.push('• ' + tl(h.tutar) + ' — ' + String(h.konu || h.kimden || 'açıklama yok').slice(0, 50)));\n    bolum('💸 Harcama', s);\n  }\n}\nif (!B.yok && !bozukBolum('🎯 Bütçe', 'butce.json', B) && !H.bozuk) {\n  const limit = typeof B.veri.aylikLimit === 'number' && B.veri.aylikLimit > 0 ? B.veri.aylikLimit : null;\n  if (limit) {\n    const ay = anahtar(bugun).slice(0, 7);\n    const ayToplam = harcamalar.filter((h) => { const t = new Date(h.tarih); return !isNaN(t) && anahtar(t).slice(0, 7) === ay; })\n      .reduce((t, h) => t + h.tutar, 0);\n    const oran = Math.round((ayToplam / limit) * 100);\n    const ayGun = new Date(bugun.getFullYear(), bugun.getMonth() + 1, 0).getDate();\n    bolum('🎯 Bütçe', [(oran >= 100 ? '🔴 ' : oran >= 80 ? '🟠 ' : '') + 'Bu ay %' + oran + ' — ' + tl(ayToplam) + ' / ' + tl(limit) +\n      ' (ayın ' + bugun.getDate() + '/' + ayGun + '. günü)']);\n  }\n}\n\n// ── 🔥 Alışkanlık ────────────────────────────────────────────────────────────\nif (!A.yok && !bozukBolum('🔥 Alışkanlık', 'aliskanliklar.json', A) && A.liste.length) {\n  const son7 = [];\n  for (let i = 6; i >= 0; i--) { const d = new Date(bugun); d.setDate(d.getDate() - i); son7.push(anahtar(d)); }\n  const s = A.liste.filter((a) => a.ad).map((a) => {\n    const set = new Set(Array.isArray(a.gunler) ? a.gunler : []);\n    const kac = son7.filter((g) => set.has(g)).length;\n    const d = new Date(bugun);\n    if (!set.has(anahtar(d))) d.setDate(d.getDate() - 1);\n    let seri = 0;\n    while (set.has(anahtar(d))) { seri++; d.setDate(d.getDate() - 1); }\n    return (kac === 7 ? '🏆 ' : '• ') + a.ad + ': ' + kac + '/7' + (seri > 0 ? ' · 🔥' + seri : '');\n  });\n  bolum('🔥 Alışkanlık', s);\n}\n\n// ── 📅 Önümüzdeki 7 gün ──────────────────────────────────────────────────────\nconst yaklasan = []; // { t: zaman, metin }\nconst pencereSonu = bugun.getTime() + 8 * GUN; // bugün + 7 gün (gün sonuna kadar)\nN.liste.forEach((n) => {\n  const t = zaman(n.hatirlat);\n  if (n.durum !== 'gonderildi' && t > simdi && t < pencereSonu) yaklasan.push({ t, metin: '⏰ ' + n.metin });\n});\nconst yillikGun = (yil, ay, gun) => new Date(yil, ay - 1, Math.min(gun, new Date(yil, ay, 0).getDate()));\nS.liste.filter((a) => a.ad && a.aktif !== false).forEach((a) => {\n  const gun = Math.min(31, Math.max(1, Number(a.gun) || 1));\n  let d;\n  if (a.periyot === 'yillik') {\n    d = yillikGun(bugun.getFullYear(), Number(a.ay) || 1, gun);\n    if (d < bugun) d = yillikGun(bugun.getFullYear() + 1, Number(a.ay) || 1, gun);\n  } else {\n    d = yillikGun(bugun.getFullYear(), bugun.getMonth() + 1, gun);\n    if (d < bugun) d = yillikGun(bugun.getFullYear(), bugun.getMonth() + 2, gun);\n  }\n  if (d.getTime() < pencereSonu) {\n    yaklasan.push({ t: d.getTime(), metin: '💳 ' + a.ad + (typeof a.tutar === 'number' ? ' — ' + tl(a.tutar) : '') });\n  }\n});\nT.liste.filter((x) => x.ad).forEach((x) => {\n  const m = String(x.tarih || '').match(/^(\\d{4}|-)-(\\d{2})-(\\d{2})$/);\n  if (!m) return;\n  let d = yillikGun(bugun.getFullYear(), Number(m[2]), Number(m[3]));\n  if (d < bugun) d = yillikGun(bugun.getFullYear() + 1, Number(m[2]), Number(m[3]));\n  if (d.getTime() >= pencereSonu) return;\n  const emoji = x.tur === 'dogumgunu' ? '🎂 ' : x.tur === 'yildonumu' ? '💍 ' : '📅 ';\n  const k = m[1] !== '-' ? d.getFullYear() - Number(m[1]) : 0;\n  yaklasan.push({ t: d.getTime(), metin: emoji + x.ad + (k > 0 ? (x.tur === 'dogumgunu' ? ' (' + k + ' yaş)' : ' (' + k + '. yıl)') : '') });\n});\nconst uyari7 = [[N, 'notlar.json'], [S, 'abonelikler.json'], [T, 'tarihler.json']]\n  .filter(([x]) => x.bozuk).map(([x, d]) => '⚠️ ' + d + ' okunamadı: ' + x.bozuk);\nif (yaklasan.length || uyari7.length) {\n  bolum('📅 Önümüzdeki 7 gün', [\n    ...yaklasan.sort((a, b) => a.t - b.t).slice(0, 12).map((y) => gunAdi(new Date(y.t)) + ' · ' + y.metin),\n    ...uyari7,\n  ]);\n}\n\n// ── 🩺 Servisler (yalnızca kapalı olan varsa) ────────────────────────────────\nif (!V.yok && !bozukBolum('🩺 Servisler', 'servisler.json', V)) {\n  const kapali = V.liste.filter((s) => s.sonDurum === 'kapali');\n  if (kapali.length) bolum('🩺 Servisler', kapali.map((s) => '🔴 ' + (s.ad || s.url) + ' — ' + (s.sonHata || 'kapalı')));\n}\n\nconst bas = new Date(simdi - 6 * GUN);\nconst baslik = '📊 Haftalık rapor — ' + kisaTarih(bas) + ' – ' + kisaTarih(new Date(simdi));\nconst text = bolumler.length\n  ? baslik + '\\n\\n' + bolumler.map((b) => b.baslik + '\\n' + b.satirlar.join('\\n')).join('\\n\\n')\n  : baslik + '\\n\\nRaporlanacak veri yok. Görev, harcama ya da alışkanlık ekledikçe burası dolacak.';\nconst html = '<h2>' + esc(baslik) + '</h2>' + bolumler.map((b) =>\n  '<h3>' + esc(b.baslik) + '</h3><ul>' + b.satirlar.map((s) => '<li>' + esc(s) + '</li>').join('') + '</ul>').join('');\n\nreturn [{ json: { ...kaynak, text, konu: baslik, html, bolumler } }];\n"
+        "jsCode": "// Son 7 günün özeti + önümüzdeki 7 gün. Diğer workflow'ların dosyalarını\n// YALNIZCA okur, hiçbir şey yazmaz. Bu yüzden bozuk dosyada durmaz:\n// o bölüm \"okunamadı\" diye yazılır, rapor yine gider. Dosyası olmayan bölüm\n// (o özelliği kurmadıysanız) sessizce atlanır.\nconst kaynak = $('Kaynağı Belirle').first().json;\nconst oku = (ad, alan) => {\n  const okuHata = $(ad + ' Oku (Rapor)').first().json.error;\n  const okuMesaj = okuHata ? String(okuHata.message || okuHata) : '';\n  const cik = $(ad + ' Çıkar (Rapor)').first().json || {};\n  // n8n 2.x: dosya yoksa okuma düğümü boş öğe döner; çıkarma düğümü \"binary yok\" der.\n  if (/ENOENT|no such file|not found/i.test(okuMesaj) ||\n    (!okuHata && cik.error && /binary file/i.test(String(cik.error.message || cik.error)))) return { yok: true, liste: [], veri: {} };\n  if (okuHata || cik.error) {\n    return { bozuk: okuMesaj || String(cik.error.message || cik.error), liste: [], veri: {} };\n  }\n  const veri = cik.data || cik;\n  return { liste: Array.isArray(veri[alan]) ? veri[alan].filter(Boolean) : [], veri };\n};\nconst G = oku('Görevleri', 'gorevler');\nconst H = oku('Harcamaları', 'harcamalar');\nconst B = oku('Bütçeyi', 'kategoriler');\nconst A = oku('Alışkanlıkları', 'aliskanliklar');\nconst N = oku('Notları', 'notlar');\nconst S = oku('Abonelikleri', 'abonelikler');\nconst T = oku('Tarihleri', 'tarihler');\nconst V = oku('Servisleri', 'servisler');\n\nconst esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));\nconst tl = (n) => Number(n).toLocaleString('tr-TR', { maximumFractionDigits: 0 }) + ' TL';\nconst iki = (n) => String(n).padStart(2, '0');\nconst anahtar = (d) => d.getFullYear() + '-' + iki(d.getMonth() + 1) + '-' + iki(d.getDate());\nconst zaman = (s) => { const t = new Date(s).getTime(); return Number.isFinite(t) ? t : NaN; };\nconst GUN = 86400000;\nconst simdi = Date.now();\nconst bugun = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; })();\nconst haftaBas = simdi - 7 * GUN;\nconst oncekiBas = simdi - 14 * GUN;\nconst kisaTarih = (d) => d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' });\nconst gunAdi = (d) => d.toLocaleDateString('tr-TR', { weekday: 'short', day: 'numeric', month: 'short' });\n\nconst bolumler = [];\nconst bolum = (baslik, satirlar) => bolumler.push({ baslik, satirlar });\nconst bozukBolum = (baslik, dosya, x) => { if (x.bozuk) { bolum(baslik, ['⚠️ ' + dosya + ' okunamadı: ' + x.bozuk]); return true; } return false; };\n\n// ── ✅ Görevler ──────────────────────────────────────────────────────────────\nif (!G.yok && !bozukBolum('✅ Görevler', 'gorevler.json', G)) {\n  const biten = G.liste.filter((g) => g.durum === 'tamam' && zaman(g.tamamlanma) >= haftaBas);\n  const eklenen = G.liste.filter((g) => zaman(g.olusturulma) >= haftaBas);\n  const acik = G.liste.filter((g) => g.durum !== 'tamam');\n  const s = [biten.length + ' tamamlandı · ' + eklenen.length + ' eklendi · ' + acik.length + ' açık'];\n  biten.slice(0, 5).forEach((g) => s.push('✓ ' + g.baslik));\n  if (biten.length > 5) s.push('… ve ' + (biten.length - 5) + ' tane daha');\n  bolum('✅ Görevler', s);\n}\n\n// ── 💸 Harcama + 🎯 Bütçe ────────────────────────────────────────────────────\nconst harcamalar = H.liste.filter((h) => typeof h.tutar === 'number' && (!h.paraBirimi || h.paraBirimi === 'TL'));\nif (!H.yok && !bozukBolum('💸 Harcama', 'harcamalar.json', H)) {\n  const bu = harcamalar.filter((h) => zaman(h.tarih) >= haftaBas && zaman(h.tarih) <= simdi);\n  const onceki = harcamalar.filter((h) => zaman(h.tarih) >= oncekiBas && zaman(h.tarih) < haftaBas);\n  const toplam = bu.reduce((t, h) => t + h.tutar, 0);\n  const oncekiToplam = onceki.reduce((t, h) => t + h.tutar, 0);\n  if (bu.length === 0) {\n    bolum('💸 Harcama', ['Bu hafta harcama kaydı yok.']);\n  } else {\n    let degisim = '';\n    if (oncekiToplam > 0) {\n      const y = Math.round(((toplam - oncekiToplam) / oncekiToplam) * 100);\n      degisim = ' (geçen hafta ' + tl(oncekiToplam) + ', ' + (y > 0 ? '▲ %' + y : y < 0 ? '▼ %' + -y : 'aynı') + ')';\n    }\n    const s = [tl(toplam) + ', ' + bu.length + ' kayıt' + degisim];\n    [...bu].sort((a, b) => b.tutar - a.tutar).slice(0, 3)\n      .forEach((h) => s.push('• ' + tl(h.tutar) + ' — ' + String(h.konu || h.kimden || 'açıklama yok').slice(0, 50)));\n    bolum('💸 Harcama', s);\n  }\n}\nif (!B.yok && !bozukBolum('🎯 Bütçe', 'butce.json', B) && !H.bozuk) {\n  const limit = typeof B.veri.aylikLimit === 'number' && B.veri.aylikLimit > 0 ? B.veri.aylikLimit : null;\n  if (limit) {\n    const ay = anahtar(bugun).slice(0, 7);\n    const ayToplam = harcamalar.filter((h) => { const t = new Date(h.tarih); return !isNaN(t) && anahtar(t).slice(0, 7) === ay; })\n      .reduce((t, h) => t + h.tutar, 0);\n    const oran = Math.round((ayToplam / limit) * 100);\n    const ayGun = new Date(bugun.getFullYear(), bugun.getMonth() + 1, 0).getDate();\n    bolum('🎯 Bütçe', [(oran >= 100 ? '🔴 ' : oran >= 80 ? '🟠 ' : '') + 'Bu ay %' + oran + ' — ' + tl(ayToplam) + ' / ' + tl(limit) +\n      ' (ayın ' + bugun.getDate() + '/' + ayGun + '. günü)']);\n  }\n}\n\n// ── 🔥 Alışkanlık ────────────────────────────────────────────────────────────\nif (!A.yok && !bozukBolum('🔥 Alışkanlık', 'aliskanliklar.json', A) && A.liste.length) {\n  const son7 = [];\n  for (let i = 6; i >= 0; i--) { const d = new Date(bugun); d.setDate(d.getDate() - i); son7.push(anahtar(d)); }\n  const s = A.liste.filter((a) => a.ad).map((a) => {\n    const set = new Set(Array.isArray(a.gunler) ? a.gunler : []);\n    const kac = son7.filter((g) => set.has(g)).length;\n    const d = new Date(bugun);\n    if (!set.has(anahtar(d))) d.setDate(d.getDate() - 1);\n    let seri = 0;\n    while (set.has(anahtar(d))) { seri++; d.setDate(d.getDate() - 1); }\n    return (kac === 7 ? '🏆 ' : '• ') + a.ad + ': ' + kac + '/7' + (seri > 0 ? ' · 🔥' + seri : '');\n  });\n  bolum('🔥 Alışkanlık', s);\n}\n\n// ── 📅 Önümüzdeki 7 gün ──────────────────────────────────────────────────────\nconst yaklasan = []; // { t: zaman, metin }\nconst pencereSonu = bugun.getTime() + 8 * GUN; // bugün + 7 gün (gün sonuna kadar)\nN.liste.forEach((n) => {\n  const t = zaman(n.hatirlat);\n  if (n.durum !== 'gonderildi' && t > simdi && t < pencereSonu) yaklasan.push({ t, metin: '⏰ ' + n.metin });\n});\nconst yillikGun = (yil, ay, gun) => new Date(yil, ay - 1, Math.min(gun, new Date(yil, ay, 0).getDate()));\nS.liste.filter((a) => a.ad && a.aktif !== false).forEach((a) => {\n  const gun = Math.min(31, Math.max(1, Number(a.gun) || 1));\n  let d;\n  if (a.periyot === 'yillik') {\n    d = yillikGun(bugun.getFullYear(), Number(a.ay) || 1, gun);\n    if (d < bugun) d = yillikGun(bugun.getFullYear() + 1, Number(a.ay) || 1, gun);\n  } else {\n    d = yillikGun(bugun.getFullYear(), bugun.getMonth() + 1, gun);\n    if (d < bugun) d = yillikGun(bugun.getFullYear(), bugun.getMonth() + 2, gun);\n  }\n  if (d.getTime() < pencereSonu) {\n    yaklasan.push({ t: d.getTime(), metin: '💳 ' + a.ad + (typeof a.tutar === 'number' ? ' — ' + tl(a.tutar) : '') });\n  }\n});\nT.liste.filter((x) => x.ad).forEach((x) => {\n  const m = String(x.tarih || '').match(/^(\\d{4}|-)-(\\d{2})-(\\d{2})$/);\n  if (!m) return;\n  let d = yillikGun(bugun.getFullYear(), Number(m[2]), Number(m[3]));\n  if (d < bugun) d = yillikGun(bugun.getFullYear() + 1, Number(m[2]), Number(m[3]));\n  if (d.getTime() >= pencereSonu) return;\n  const emoji = x.tur === 'dogumgunu' ? '🎂 ' : x.tur === 'yildonumu' ? '💍 ' : '📅 ';\n  const k = m[1] !== '-' ? d.getFullYear() - Number(m[1]) : 0;\n  yaklasan.push({ t: d.getTime(), metin: emoji + x.ad + (k > 0 ? (x.tur === 'dogumgunu' ? ' (' + k + ' yaş)' : ' (' + k + '. yıl)') : '') });\n});\nconst uyari7 = [[N, 'notlar.json'], [S, 'abonelikler.json'], [T, 'tarihler.json']]\n  .filter(([x]) => x.bozuk).map(([x, d]) => '⚠️ ' + d + ' okunamadı: ' + x.bozuk);\nif (yaklasan.length || uyari7.length) {\n  bolum('📅 Önümüzdeki 7 gün', [\n    ...yaklasan.sort((a, b) => a.t - b.t).slice(0, 12).map((y) => gunAdi(new Date(y.t)) + ' · ' + y.metin),\n    ...uyari7,\n  ]);\n}\n\n// ── 🩺 Servisler (yalnızca kapalı olan varsa) ────────────────────────────────\nif (!V.yok && !bozukBolum('🩺 Servisler', 'servisler.json', V)) {\n  const kapali = V.liste.filter((s) => s.sonDurum === 'kapali');\n  if (kapali.length) bolum('🩺 Servisler', kapali.map((s) => '🔴 ' + (s.ad || s.url) + ' — ' + (s.sonHata || 'kapalı')));\n}\n\nconst bas = new Date(simdi - 6 * GUN);\nconst baslik = '📊 Haftalık rapor — ' + kisaTarih(bas) + ' – ' + kisaTarih(new Date(simdi));\nconst text = bolumler.length\n  ? baslik + '\\n\\n' + bolumler.map((b) => b.baslik + '\\n' + b.satirlar.join('\\n')).join('\\n\\n')\n  : baslik + '\\n\\nRaporlanacak veri yok. Görev, harcama ya da alışkanlık ekledikçe burası dolacak.';\nconst html = '<h2>' + esc(baslik) + '</h2>' + bolumler.map((b) =>\n  '<h3>' + esc(b.baslik) + '</h3><ul>' + b.satirlar.map((s) => '<li>' + esc(s) + '</li>').join('') + '</ul>').join('');\n\nreturn [{ json: { ...kaynak, text, konu: baslik, html, bolumler } }];\n"
       },
       "id": "00b81942-c48e-5c5f-bcdf-cb44a56a1ac4",
       "name": "Raporu Hazırla",

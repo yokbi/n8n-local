@@ -119,7 +119,8 @@
         840,
         120
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -134,7 +135,8 @@
         1040,
         120
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -390,7 +392,8 @@
         440,
         560
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -405,11 +408,12 @@
         640,
         560
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
-        "jsCode": "// Açık görevlerden sabah özet mesajı hazırlar.\n// Okuma zinciri hata verdiyse: dosya gerçekten YOKSA boş listeyle devam edilir,\n// ama dosya bozuk/erişilemez ise çalışma durdurulur — aksi hâlde liste boş\n// sanılıp üzerine yazılır ve veriler kaybolur.\nconst _dosyaKontrol = (okuNode, cikarNode, dosya) => {\n  const okuHata = $(okuNode).first().json.error;\n  const okuMesaj = okuHata ? String(okuHata.message || okuHata) : '';\n  if (/ENOENT|no such file|not found/i.test(okuMesaj)) return; // dosya henüz oluşmamış\n  const cikarHata = $(cikarNode).first().json.error;\n  if (okuHata || cikarHata) {\n    const m = okuMesaj || String((cikarHata && cikarHata.message) || cikarHata);\n    throw new Error(dosya + ' okunamadı; veri kaybını önlemek için durduruldu → ' + m);\n  }\n};\n_dosyaKontrol('Görev Dosyasını Oku (Özet)', 'Görevleri Çıkar (Özet)', 'gorevler.json');\n\nconst okunan = $input.first().json;\nconst g0 = (okunan.data && okunan.data.gorevler) || [];\nconst gorevler = Array.isArray(g0) ? g0 : [];\nconst acik = gorevler.filter((x) => x && x.durum !== 'tamam');\nconst bugun = new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });\nlet text;\nif (acik.length === 0) {\n  text = '📋 Günaydın! ' + bugun + '\\nAçık görev yok. 🎉';\n} else {\n  text = '📋 Günaydın! ' + bugun + '\\nAçık görevler (' + acik.length + '):\\n' +\n    acik.map((x) => '#' + x.id + ' ' + x.baslik + (x.not ? ' — ' + x.not : '')).join('\\n') +\n    '\\n\\nTamamlamak için: /tamamla <numara>';\n}\nreturn [{ json: { chat_id: String($env.TELEGRAM_CHAT_ID).trim(), text } }];"
+        "jsCode": "// Açık görevlerden sabah özet mesajı hazırlar.\n// Okuma zinciri hata verdiyse: dosya gerçekten YOKSA boş listeyle devam edilir,\n// ama dosya bozuk/erişilemez ise çalışma durdurulur — aksi hâlde liste boş\n// sanılıp üzerine yazılır ve veriler kaybolur.\nconst _dosyaKontrol = (okuNode, cikarNode, dosya) => {\n  const okuHata = $(okuNode).first().json.error;\n  const okuMesaj = okuHata ? String(okuHata.message || okuHata) : '';\n  const cikarHata = $(cikarNode).first().json.error;\n  // n8n 2.x: dosya yoksa okuma düğümü boş öğe döner; çıkarma düğümü \"binary yok\" der.\n  if (/ENOENT|no such file|not found/i.test(okuMesaj) ||\n    (!okuHata && /binary file/i.test(String((cikarHata && cikarHata.message) || cikarHata || '')))) return; // dosya henüz oluşmamış\n  if (okuHata || cikarHata) {\n    const m = okuMesaj || String((cikarHata && cikarHata.message) || cikarHata);\n    throw new Error(dosya + ' okunamadı; veri kaybını önlemek için durduruldu → ' + m);\n  }\n};\n_dosyaKontrol('Görev Dosyasını Oku (Özet)', 'Görevleri Çıkar (Özet)', 'gorevler.json');\n\nconst okunan = $input.first().json;\nconst g0 = (okunan.data && okunan.data.gorevler) || [];\nconst gorevler = Array.isArray(g0) ? g0 : [];\nconst acik = gorevler.filter((x) => x && x.durum !== 'tamam');\nconst bugun = new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });\nlet text;\nif (acik.length === 0) {\n  text = '📋 Günaydın! ' + bugun + '\\nAçık görev yok. 🎉';\n} else {\n  text = '📋 Günaydın! ' + bugun + '\\nAçık görevler (' + acik.length + '):\\n' +\n    acik.map((x) => '#' + x.id + ' ' + x.baslik + (x.not ? ' — ' + x.not : '')).join('\\n') +\n    '\\n\\nTamamlamak için: /tamamla <numara>';\n}\nreturn [{ json: { chat_id: String($env.TELEGRAM_CHAT_ID).trim(), text } }];"
       },
       "id": "48d7a37d-3b3e-46b8-a418-4f875271892b",
       "name": "Sabah Özetini Hazırla",
@@ -454,7 +458,8 @@
         1240,
         120
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -469,7 +474,8 @@
         1440,
         120
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -484,7 +490,8 @@
         1640,
         120
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -499,7 +506,8 @@
         1840,
         120
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -514,7 +522,8 @@
         2040,
         120
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -529,7 +538,8 @@
         2240,
         120
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -1224,7 +1234,8 @@
         2640,
         120
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -1255,7 +1266,8 @@
         3040,
         120
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {

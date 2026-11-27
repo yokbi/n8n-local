@@ -2267,6 +2267,70 @@ console.log('05 — /oto komutları (otopilot)');
   });
 }
 
+// ═══ 01–28 — n8n 2.x "dosya yok" davranışı ═══
+// n8n 2.x'te dosya yoksa okuma düğümü hata vermez, boş öğe döner; çıkarma düğümü "binary yok" der.
+// Okuma/çıkarma düğümleri boş öğeyle de devam etmeli (alwaysOutputData) ve kod bunu "bozuk" değil "yok" saymalı.
+console.log('01–28 — dosya yok (n8n 2.x boş okuma)');
+{
+  const BINARY_YOK = { message: "This operation expects the node's input data to contain a binary file 'data', but none was found [item 0]" };
+  dene('yapı: her okuma/JSON çıkarma düğümünde alwaysOutputData + continueRegularOutput', () => {
+    for (const dosya of fs.readdirSync('workflows').filter((f) => f.endsWith('.json')).sort()) {
+      for (const n of wf(dosya).nodes) {
+        const okuma = (n.type === 'n8n-nodes-base.readWriteFile' && (n.parameters.operation || 'read') === 'read') ||
+          (n.type === 'n8n-nodes-base.extractFromFile' && n.parameters.operation === 'fromJson');
+        if (!okuma) continue;
+        if (n.alwaysOutputData !== true) throw new Error(dosya + ' / ' + n.name + ': alwaysOutputData yok');
+        if (n.onError !== 'continueRegularOutput') throw new Error(dosya + ' / ' + n.name + ': onError ' + n.onError);
+      }
+    }
+  });
+  dene('yapı: ENOENT\'e bakan her Code düğümü "binary yok" durumunu da tanır', () => {
+    for (const dosya of fs.readdirSync('workflows').filter((f) => f.endsWith('.json')).sort()) {
+      for (const n of wf(dosya).nodes) {
+        const k = n.parameters.jsCode || '';
+        if (/ENOENT/.test(k) && !/binary/.test(k)) throw new Error(dosya + ' / ' + n.name);
+      }
+    }
+  });
+  dene('03: dosya yok (boş okuma) → ilk görev eklenir; bozuk → durur', () => {
+    const kod = kodu(wf('03-gorev-takibi.json'), 'Görev Listesini Güncelle');
+    const d = (cikar) => ({ 'Görev Webhook (POST)': [{ body: { baslik: 'Süt al' } }], 'Görev Dosyasını Oku': [{}], 'Dosyadan Çıkar': [cikar] });
+    const r = calistir(kod, { dugumler: d({ error: BINARY_YOK }), girdi: [{ error: BINARY_YOK }] })[0].json;
+    if (!JSON.stringify(r).includes('Süt al')) throw new Error('görev eklenmedi: ' + JSON.stringify(r));
+    let atti = false;
+    try { calistir(kod, { dugumler: d({ error: { message: 'Unexpected token' } }), girdi: [{}] }); }
+    catch (e) { atti = /gorevler\.json okunamadı/.test(e.message); }
+    if (!atti) throw new Error('bozuk dosyada durmadı');
+  });
+  dene('17: dosya yok (boş okuma) → kurulum komutu, "okunamadı" değil', () => {
+    const kod = kodu(wf('17-servis-nobetcisi.json'), 'Servisleri Listele');
+    let mesaj = '';
+    try { calistir(kod, { dugumler: { 'Servisleri Oku': [{}], 'Servisleri Çıkar': [{ error: BINARY_YOK }] }, girdi: [{ error: BINARY_YOK }] }); }
+    catch (e) { mesaj = e.message; }
+    if (!mesaj.includes('servisler.ornek.json')) throw new Error('kurulum ipucu yok: ' + mesaj);
+  });
+  dene('22: dosya yok (boş okuma) → akşam hatırlatması sessiz', () => {
+    const kod = kodu(wf('22-aliskanlik-takibi.json'), 'Eksikleri Bul');
+    const r = calistir(kod, { dugumler: { 'Alışkanlıkları Oku (Akşam)': [{}], 'Alışkanlıkları Çıkar (Akşam)': [{ error: BINARY_YOK }] }, girdi: [{}] })[0].json;
+    esit(r.gonderilecek, false); esit(r.yazilsin, false);
+  });
+  dene('26: dosya yok (boş okuma) → "yok" sayılır, "bozuk" değil', () => {
+    const kod = kodu(wf('26-haftalik-rapor.json'), 'Raporu Hazırla');
+    const dugumler = { 'Kaynağı Belirle': [{}] };
+    for (const ad of ['Görevleri', 'Harcamaları', 'Bütçeyi', 'Alışkanlıkları', 'Notları', 'Abonelikleri', 'Tarihleri', 'Servisleri']) {
+      dugumler[ad + ' Oku (Rapor)'] = [{}]; dugumler[ad + ' Çıkar (Rapor)'] = [{ error: BINARY_YOK }];
+    }
+    const r = JSON.stringify(calistir(kod, { dugumler, girdi: [{}] }));
+    if (/okunamad|bozuk/i.test(r)) throw new Error('bozuk sanıldı: ' + r.slice(0, 300));
+  });
+  dene('15: hiç dosya eşleşmedi (binary\'siz boş öğe) → kopyalama adımını söyler', () => {
+    const kod = kodu(wf('15-otomatik-yedekleme.json'), 'Hedef Yolu Hesapla');
+    let mesaj = '';
+    try { calistir(kod, { girdi: [{}] }); } catch (e) { mesaj = e.message; }
+    if (!mesaj.includes('bulunamadı')) throw new Error('uyarı yok: ' + mesaj);
+  });
+}
+
 // ═══ Yapı — tüm workflow dosyaları ═══
 // Code düğümü dışındaki hataları yakalar: bozuk konum, dosya yolu yerine sayı
 // yazılmış okuma düğümü (ifade "=" ile başlarsa serbest), var olmayan düğüme giden bağlantı, tekrarlanan ad.
