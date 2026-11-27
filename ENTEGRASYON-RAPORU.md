@@ -34,7 +34,8 @@ Telegram /is proje: … ──▶ 28 İş Kuyruğu (yerel AI maddelere böler: p
    okunamazdı. Düzeltme: `N8N_RESTRICT_FILE_ACCESS_TO=/files`.
 3. **Dosya yoksa okuma düğümü hata vermiyor, boş öğe döndürüyor**; kod bunu "bozuk dosya" sanıp duruyordu.
    27/28'de ve Telegram botunda (05, `telegram-offset.json` kurulumda kopyalanmadığı için ilk çalıştırmada)
-   düzeltildi. Diğer workflow'lar README'deki `cp *.ornek.json` adımı yapıldıysa etkilenmez.
+   düzeltildi; 2026-11-27'de 01–26'ya da uygulandı (tüm okuma/çıkarma düğümlerinde `alwaysOutputData`,
+   kodda "binary yok" = dosya yok; `kod-testleri.js`'te yapı kontrolü).
 
 ## Doğrulama durumu (dürüst)
 
@@ -80,8 +81,6 @@ yerine ~1-2 KB kart gider, her iş uzun bir sohbet yerine kendi kısa oturumunda
 
 ## Sonraki adımlar
 - Telegram erişimi olan bir makinede botun ilk çalıştırmasını ve bildirimleri doğrulamak.
-- Diğer workflow'lardaki "dosya yok" kontrolünü de n8n 2.x davranışına uyarlamak.
-- README'ye §20 (canlı hatalar ve iş kuyruğu) bölümü; şimdilik ayrıntı workflow içi not kutularında.
 
 ---
 

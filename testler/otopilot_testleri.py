@@ -118,6 +118,33 @@ class SafMantik(unittest.TestCase):
         self.assertNotIn("evil", istem, "yabancı yorum Claude'a gitmemeli")
         self.assertIn("git push yapma", istem)
 
+    def test_progress_tek_giris_noktasi(self):
+        d = {"number": 4, "title": "T", "body": "B", "url": "u", "comments": []}
+        self.assertIn(op.OZET_DOSYASI, op.issue_istemi(d))
+        self.assertNotIn("PROGRESS.md", op.issue_istemi(d))
+        istem = op.issue_istemi(d, progress=True)
+        self.assertIn("PROGRESS.md'yi oku", istem)
+        self.assertIn("tek giriş noktası", istem)
+        self.assertNotIn(op.OZET_DOSYASI, istem, "PROGRESS.md varken özet dosyasına yönlendirilmemeli")
+        with tempfile.TemporaryDirectory() as t:
+            self.assertFalse(op.progress_var(t))
+            self.assertEqual(op.progress_notu(t), "")
+            self.assertEqual(op.progress_notu(None), "")
+            (Path(t) / "PROGRESS.md").mkdir()
+            self.assertFalse(op.progress_var(t), "klasör sayılmamalı")
+            (Path(t) / "PROGRESS.md").rmdir()
+            (Path(t) / "PROGRESS.md").write_text("# PROGRESS\n")
+            self.assertTrue(op.progress_var(t))
+            self.assertIn("tek giriş noktası", op.progress_notu(t))
+            # ajan-kuyrugu: kartın başına not eklenir; klasör yoksa (model ajanı) kart olduğu gibi
+            spec = importlib.util.spec_from_file_location("ajan_kuyrugu_t", KOK / "araclar" / "ajan-kuyrugu.py")
+            ak = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(ak)
+            kart = ak.kart_hazirla({"kart": "# İş #3 · madde 1/2"}, Path(t))
+            self.assertTrue(kart.startswith("Bu depoda PROGRESS.md var"), kart)
+            self.assertTrue(kart.endswith("# İş #3 · madde 1/2"))
+            self.assertEqual(ak.kart_hazirla({"kart": "k"}, None), "k")
+
 
 # ── tam döngü: sahte gh + sahte claude + gerçek git ──────────────────────────
 
@@ -199,6 +226,8 @@ SAHTE_CLAUDE = r'''#!/usr/bin/env python3
 import json, os, re, subprocess, sys, time
 istem = sys.stdin.read()
 mod = os.environ.get("SAHTE_CLAUDE", "yaz")
+if os.environ.get("SAHTE_CLAUDE_ISTEM"):
+    open(os.environ["SAHTE_CLAUDE_ISTEM"], "a").write(istem + "\n=====\n")
 open(os.environ["SAHTE_CLAUDE_ARGS"], "w").write(json.dumps(sys.argv[1:]))
 def bitir(sonuc, hata=False, kod=0):
     print(json.dumps({"type": "result", "subtype": "success" if not hata else "error_during_execution",
@@ -248,6 +277,7 @@ class TamDongu(unittest.TestCase):
         self.env = {
             "PATH": f"{bin_}{os.pathsep}{os.environ['PATH']}",
             "SAHTE_DURUM": str(self.durum_yolu), "SAHTE_CLAUDE_ARGS": str(self.tmp / "claude-args.json"),
+            "SAHTE_CLAUDE_ISTEM": str(self.tmp / "claude-istem.txt"),
             "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t",
         }
         self.eski_env = {k: os.environ.get(k) for k in self.env}
@@ -325,6 +355,20 @@ class TamDongu(unittest.TestCase):
         # iş kalmadı → haber verir
         o.dongu(tek=True)
         self.assertTrue(o.mesajlar[-1][0].startswith("🏁"), o.mesajlar[-1])
+
+    def test_progress_varsa_ozet_yok_istem_onu_gosterir(self):
+        tohum = self.tmp / "tohum"
+        (tohum / "PROGRESS.md").write_text("# PROGRESS\nSıradaki: 1\n")
+        for k in (["add", "-A"], ["commit", "-qm", "progress"], ["push", "-q", "origin", "HEAD:main"]):
+            subprocess.run(["git", *k], cwd=tohum, check=True, capture_output=True)
+        o = self.otopilot()
+        o.dongu(tek=True)
+        self.assertEqual(self.gh()["issues"][0]["state"], "CLOSED")
+        self.assertEqual(len(o.durum["oturumlar"]), 1, "PROGRESS.md varken depo özeti oturumu açılmamalı")
+        self.assertFalse((self.tmp / "klonlar" / "ben" / "proje" / op.OZET_DOSYASI).exists())
+        istem = (self.tmp / "claude-istem.txt").read_text()
+        self.assertNotIn("DEPO ÖZETİ", istem)
+        self.assertIn("PROGRESS.md'yi oku", istem)
 
     def test_commit_kipi_ve_commitsiz_degisiklik(self):
         os.environ["SAHTE_CLAUDE"] = "commitsiz"   # Claude commit etmeyi unutsa da çalıştırıcı commit eder

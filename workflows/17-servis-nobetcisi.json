@@ -75,7 +75,8 @@
         160,
         120
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -90,11 +91,12 @@
         360,
         120
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
-        "jsCode": "// servisler.json içindeki listeyi tek tek yoklanacak öğelere çevirir.\n// Okuma zinciri hata verdiyse: dosya bozuk/erişilemez ise çalışma durdurulur —\n// aksi hâlde liste boş sanılıp üzerine yazılır ve takip listesi kaybolur.\nconst okuHata = $('Servisleri Oku').first().json.error;\nconst okuMesaj = okuHata ? String(okuHata.message || okuHata) : '';\nconst dosyaYok = /ENOENT|no such file|not found/i.test(okuMesaj);\nconst cikarHata = $('Servisleri Çıkar').first().json.error;\nif (!dosyaYok && (okuHata || cikarHata)) {\n  const m = okuMesaj || String((cikarHata && cikarHata.message) || cikarHata);\n  throw new Error('servisler.json okunamadı; veri kaybını önlemek için durduruldu → ' + m);\n}\nif (dosyaYok) {\n  throw new Error('local-files/servisler.json yok. Kurulum: cp local-files/servisler.ornek.json local-files/servisler.json');\n}\n\nconst j = $input.first().json || {};\nconst ham = (j.data && j.data.servisler) || j.servisler || [];\nconst servisler = (Array.isArray(ham) ? ham : [])\n  .filter((s) => s && typeof s.url === 'string' && /^https?:\\/\\//i.test(s.url.trim()))\n  .map((s) => ({\n    ad: String(s.ad || s.url).trim(),\n    url: s.url.trim(),\n    yontem: String(s.yontem || 'GET').toUpperCase(),\n    beklenenKod: Number(s.beklenenKod) || 200,\n    icerir: String(s.icerir || ''),\n    zamanAsimi: Number(s.zamanAsimi) || 15000,\n    esik: Math.max(1, Number(s.esik) || 2),\n    sonDurum: s.sonDurum || null,\n    sonKod: typeof s.sonKod === 'number' ? s.sonKod : null,\n    sonHata: s.sonHata || null,\n    sonKontrol: s.sonKontrol || null,\n    ardArda: Number(s.ardArda) || 0,\n    ilkHata: s.ilkHata || null,\n    uyarildi: Boolean(s.uyarildi),\n  }));\n\nif (servisler.length === 0) {\n  throw new Error('servisler.json içinde geçerli servis yok — her kaydın \"url\" alanı http:// veya https:// ile başlamalı.');\n}\nreturn servisler.map((s) => ({ json: s }));"
+        "jsCode": "// servisler.json içindeki listeyi tek tek yoklanacak öğelere çevirir.\n// Okuma zinciri hata verdiyse: dosya bozuk/erişilemez ise çalışma durdurulur —\n// aksi hâlde liste boş sanılıp üzerine yazılır ve takip listesi kaybolur.\nconst okuHata = $('Servisleri Oku').first().json.error;\nconst okuMesaj = okuHata ? String(okuHata.message || okuHata) : '';\nconst cikarHata = $('Servisleri Çıkar').first().json.error;\n// n8n 2.x: dosya yoksa okuma düğümü boş öğe döner; çıkarma düğümü \"binary yok\" der.\nconst dosyaYok = /ENOENT|no such file|not found/i.test(okuMesaj) ||\n  (!okuHata && /binary file/i.test(String((cikarHata && cikarHata.message) || cikarHata || '')));\nif (!dosyaYok && (okuHata || cikarHata)) {\n  const m = okuMesaj || String((cikarHata && cikarHata.message) || cikarHata);\n  throw new Error('servisler.json okunamadı; veri kaybını önlemek için durduruldu → ' + m);\n}\nif (dosyaYok) {\n  throw new Error('local-files/servisler.json yok. Kurulum: cp local-files/servisler.ornek.json local-files/servisler.json');\n}\n\nconst j = $input.first().json || {};\nconst ham = (j.data && j.data.servisler) || j.servisler || [];\nconst servisler = (Array.isArray(ham) ? ham : [])\n  .filter((s) => s && typeof s.url === 'string' && /^https?:\\/\\//i.test(s.url.trim()))\n  .map((s) => ({\n    ad: String(s.ad || s.url).trim(),\n    url: s.url.trim(),\n    yontem: String(s.yontem || 'GET').toUpperCase(),\n    beklenenKod: Number(s.beklenenKod) || 200,\n    icerir: String(s.icerir || ''),\n    zamanAsimi: Number(s.zamanAsimi) || 15000,\n    esik: Math.max(1, Number(s.esik) || 2),\n    sonDurum: s.sonDurum || null,\n    sonKod: typeof s.sonKod === 'number' ? s.sonKod : null,\n    sonHata: s.sonHata || null,\n    sonKontrol: s.sonKontrol || null,\n    ardArda: Number(s.ardArda) || 0,\n    ilkHata: s.ilkHata || null,\n    uyarildi: Boolean(s.uyarildi),\n  }));\n\nif (servisler.length === 0) {\n  throw new Error('servisler.json içinde geçerli servis yok — her kaydın \"url\" alanı http:// veya https:// ile başlamalı.');\n}\nreturn servisler.map((s) => ({ json: s }));"
       },
       "id": "c6a723ac-306c-427b-9acc-3c5c7fbf7d82",
       "name": "Servisleri Listele",
@@ -319,7 +321,8 @@
         160,
         520
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -334,11 +337,12 @@
         360,
         520
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
-        "jsCode": "// Telegram'dan /servis komutu gelince son bilinen durumu özetler.\n// Yeni yoklama YAPMAZ — zamanlanmış kontrolün en son yazdığı bilgiyi okur.\nconst cagri = $('Workflow 05\\'ten Çağrı (Servis)').first().json || {};\nconst okuHata = $('Servisleri Oku (Durum)').first().json.error;\nconst okuMesaj = okuHata ? String(okuHata.message || okuHata) : '';\nconst cikarHata = $('Servisleri Çıkar (Durum)').first().json.error;\n\nconst chat = cagri.chat_id ? String(cagri.chat_id) : '';\nif (!chat) return [];\n\nif (okuHata || cikarHata) {\n  const dosyaYok = /ENOENT|no such file|not found/i.test(okuMesaj);\n  return [{ json: { chat_id: chat, text: dosyaYok\n    ? '🩺 Takip listesi yok. Kurulum: cp local-files/servisler.ornek.json local-files/servisler.json'\n    : '🩺 servisler.json okunamadı: ' + (okuMesaj || 'bozuk dosya') } }];\n}\n\nconst j = $input.first().json || {};\nconst ham = (j.data && j.data.servisler) || j.servisler || [];\nconst servisler = Array.isArray(ham) ? ham : [];\nif (servisler.length === 0) {\n  return [{ json: { chat_id: chat, text: '🩺 Takip listesi boş. local-files/servisler.json dosyasına servis ekleyin.' } }];\n}\n\nconst gecen = (iso) => {\n  if (!iso) return 'hiç kontrol edilmedi';\n  const dk = Math.round((Date.now() - new Date(iso).getTime()) / 60000);\n  if (!Number.isFinite(dk)) return 'bilinmiyor';\n  if (dk < 1) return 'az önce';\n  if (dk < 60) return dk + ' dk önce';\n  const sa = Math.floor(dk / 60);\n  return sa < 24 ? sa + ' sa önce' : Math.floor(sa / 24) + ' gün önce';\n};\n\nconst satirlar = servisler.map((s) => {\n  const ad = s.ad || s.url;\n  if (s.sonDurum === 'kapali') {\n    return '🔴 ' + ad + ' — ' + (s.sonHata || 'kapalı') + ' (' + (Number(s.ardArda) || 1) + '. tur)';\n  }\n  if (s.sonDurum === 'ayakta') return '✅ ' + ad + ' — HTTP ' + (s.sonKod || 200);\n  return '⬜ ' + ad + ' — henüz kontrol edilmedi';\n});\n\nconst enSon = servisler\n  .map((s) => s.sonKontrol)\n  .filter(Boolean)\n  .sort()\n  .pop();\n\nreturn [{ json: {\n  chat_id: chat,\n  text: ('🩺 Servis durumu\\n' + satirlar.join('\\n') + '\\n\\nSon kontrol: ' + gecen(enSon)).slice(0, 3900),\n} }];"
+        "jsCode": "// Telegram'dan /servis komutu gelince son bilinen durumu özetler.\n// Yeni yoklama YAPMAZ — zamanlanmış kontrolün en son yazdığı bilgiyi okur.\nconst cagri = $('Workflow 05\\'ten Çağrı (Servis)').first().json || {};\nconst okuHata = $('Servisleri Oku (Durum)').first().json.error;\nconst okuMesaj = okuHata ? String(okuHata.message || okuHata) : '';\nconst cikarHata = $('Servisleri Çıkar (Durum)').first().json.error;\n\nconst chat = cagri.chat_id ? String(cagri.chat_id) : '';\nif (!chat) return [];\n\nif (okuHata || cikarHata) {\n  // n8n 2.x: dosya yoksa okuma düğümü boş öğe döner; çıkarma düğümü \"binary yok\" der.\n  const dosyaYok = /ENOENT|no such file|not found/i.test(okuMesaj) ||\n    (!okuHata && /binary file/i.test(String((cikarHata && cikarHata.message) || cikarHata || '')));\n  return [{ json: { chat_id: chat, text: dosyaYok\n    ? '🩺 Takip listesi yok. Kurulum: cp local-files/servisler.ornek.json local-files/servisler.json'\n    : '🩺 servisler.json okunamadı: ' + (okuMesaj || 'bozuk dosya') } }];\n}\n\nconst j = $input.first().json || {};\nconst ham = (j.data && j.data.servisler) || j.servisler || [];\nconst servisler = Array.isArray(ham) ? ham : [];\nif (servisler.length === 0) {\n  return [{ json: { chat_id: chat, text: '🩺 Takip listesi boş. local-files/servisler.json dosyasına servis ekleyin.' } }];\n}\n\nconst gecen = (iso) => {\n  if (!iso) return 'hiç kontrol edilmedi';\n  const dk = Math.round((Date.now() - new Date(iso).getTime()) / 60000);\n  if (!Number.isFinite(dk)) return 'bilinmiyor';\n  if (dk < 1) return 'az önce';\n  if (dk < 60) return dk + ' dk önce';\n  const sa = Math.floor(dk / 60);\n  return sa < 24 ? sa + ' sa önce' : Math.floor(sa / 24) + ' gün önce';\n};\n\nconst satirlar = servisler.map((s) => {\n  const ad = s.ad || s.url;\n  if (s.sonDurum === 'kapali') {\n    return '🔴 ' + ad + ' — ' + (s.sonHata || 'kapalı') + ' (' + (Number(s.ardArda) || 1) + '. tur)';\n  }\n  if (s.sonDurum === 'ayakta') return '✅ ' + ad + ' — HTTP ' + (s.sonKod || 200);\n  return '⬜ ' + ad + ' — henüz kontrol edilmedi';\n});\n\nconst enSon = servisler\n  .map((s) => s.sonKontrol)\n  .filter(Boolean)\n  .sort()\n  .pop();\n\nreturn [{ json: {\n  chat_id: chat,\n  text: ('🩺 Servis durumu\\n' + satirlar.join('\\n') + '\\n\\nSon kontrol: ' + gecen(enSon)).slice(0, 3900),\n} }];"
       },
       "id": "f331d169-b01e-404c-944e-851d6d824ef0",
       "name": "Durum Özetini Hazırla",
@@ -400,7 +404,8 @@
         160,
         720
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -415,7 +420,8 @@
         360,
         720
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {

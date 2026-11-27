@@ -91,7 +91,8 @@
         340,
         50
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -106,11 +107,12 @@
         540,
         50
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
-        "jsCode": "// Yakalanan isteği listeye ekler (son 50 tutulur).\n// Okuma zinciri hata verdiyse: dosya bozuk/erişilemez ise çalışma durdurulur —\n// aksi hâlde liste boş sanılıp üzerine yazılır ve eski kayıtlar kaybolur.\nconst okuHata = $('Yakalananları Oku').first().json.error;\nconst okuMesaj = okuHata ? String(okuHata.message || okuHata) : '';\nconst dosyaYok = /ENOENT|no such file|not found/i.test(okuMesaj);\nconst cikarHata = $('Yakalananları Çıkar').first().json.error;\nif (!dosyaYok && (okuHata || cikarHata)) {\n  const m = okuMesaj || String((cikarHata && cikarHata.message) || cikarHata);\n  throw new Error('yakalanan-istekler.json okunamadı; veri kaybını önlemek için durduruldu → ' + m);\n}\n\nconst gelen = $('Gelen İsteği Al').first().json;\nconst okunan = $input.first().json || {};\nconst ham = (okunan.data && okunan.data.istekler) || okunan.istekler || [];\nconst oncekiler = Array.isArray(ham) ? ham : [];\n\nconst id = oncekiler.reduce((mx, x) => Math.max(mx, Number(x.id) || 0), 0) + 1;\nconst kayit = {\n  id,\n  zaman: new Date().toISOString(),\n  yontem: gelen.yontem,\n  etiket: gelen.etiket,\n  icerikTipi: gelen.icerikTipi,\n  sorgu: gelen.sorgu,\n  basliklar: gelen.basliklar,\n  govdeTipi: gelen.govdeTipi,\n  boyut: gelen.boyut,\n  govde: gelen.govde,\n  ip: gelen.ip,\n};\n\nconst istekler = [...oncekiler, kayit].slice(-50);\nreturn [{ json: { istekler, kayit, id, kod: gelen.kod, yazilsin: true } }];"
+        "jsCode": "// Yakalanan isteği listeye ekler (son 50 tutulur).\n// Okuma zinciri hata verdiyse: dosya bozuk/erişilemez ise çalışma durdurulur —\n// aksi hâlde liste boş sanılıp üzerine yazılır ve eski kayıtlar kaybolur.\nconst okuHata = $('Yakalananları Oku').first().json.error;\nconst okuMesaj = okuHata ? String(okuHata.message || okuHata) : '';\nconst cikarHata = $('Yakalananları Çıkar').first().json.error;\n// n8n 2.x: dosya yoksa okuma düğümü boş öğe döner; çıkarma düğümü \"binary yok\" der.\nconst dosyaYok = /ENOENT|no such file|not found/i.test(okuMesaj) ||\n  (!okuHata && /binary file/i.test(String((cikarHata && cikarHata.message) || cikarHata || '')));\nif (!dosyaYok && (okuHata || cikarHata)) {\n  const m = okuMesaj || String((cikarHata && cikarHata.message) || cikarHata);\n  throw new Error('yakalanan-istekler.json okunamadı; veri kaybını önlemek için durduruldu → ' + m);\n}\n\nconst gelen = $('Gelen İsteği Al').first().json;\nconst okunan = $input.first().json || {};\nconst ham = (okunan.data && okunan.data.istekler) || okunan.istekler || [];\nconst oncekiler = Array.isArray(ham) ? ham : [];\n\nconst id = oncekiler.reduce((mx, x) => Math.max(mx, Number(x.id) || 0), 0) + 1;\nconst kayit = {\n  id,\n  zaman: new Date().toISOString(),\n  yontem: gelen.yontem,\n  etiket: gelen.etiket,\n  icerikTipi: gelen.icerikTipi,\n  sorgu: gelen.sorgu,\n  basliklar: gelen.basliklar,\n  govdeTipi: gelen.govdeTipi,\n  boyut: gelen.boyut,\n  govde: gelen.govde,\n  ip: gelen.ip,\n};\n\nconst istekler = [...oncekiler, kayit].slice(-50);\nreturn [{ json: { istekler, kayit, id, kod: gelen.kod, yazilsin: true } }];"
       },
       "id": "ca5bd29b-de05-4cfe-9d8c-40fe96c6c908",
       "name": "İsteği Kaydet",
@@ -215,7 +217,8 @@
         140,
         360
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -230,11 +233,12 @@
         340,
         360
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
-        "jsCode": "// GET /webhook/istekler — yakalananları JSON olarak verir.\n//   ?adet=5   → son 5 kayıt (varsayılan 10)\n//   ?id=3     → tek kayıt (tüm ayrıntısıyla)\n//   ?etiket=stripe → yalnızca o etiketli kayıtlar\nconst sorgu = $('İstek Listesi (Webhook GET)').first().json.query || {};\nconst okuHata = $('Yakalananları Oku (Liste)').first().json.error;\nconst cikarHata = $('Yakalananları Çıkar (Liste)').first().json.error;\nif (okuHata || cikarHata) {\n  const m = String((okuHata && (okuHata.message || okuHata)) || (cikarHata && (cikarHata.message || cikarHata)));\n  return [{ json: { govde: { hata: /ENOENT|no such file/i.test(m)\n    ? 'yakalanan-istekler.json yok — cp local-files/yakalanan-istekler.ornek.json local-files/yakalanan-istekler.json'\n    : 'yakalanan-istekler.json okunamadı: ' + m } } }];\n}\n\nconst j = $input.first().json || {};\nconst ham = (j.data && j.data.istekler) || j.istekler || [];\nconst istekler = Array.isArray(ham) ? ham : [];\n\nconst id = Number(sorgu.id) || 0;\nif (id) {\n  const k = istekler.find((x) => Number(x.id) === id);\n  return [{ json: { govde: k || { hata: '#' + id + ' bulunamadı' } } }];\n}\n\nconst etiket = String(sorgu.etiket || '').trim();\nconst adet = Math.min(50, Math.max(1, Number(sorgu.adet) || 10));\nconst suzulmus = etiket ? istekler.filter((x) => String(x.etiket || '') === etiket) : istekler;\nreturn [{ json: { govde: suzulmus.slice(-adet).reverse() } }];"
+        "jsCode": "// GET /webhook/istekler — yakalananları JSON olarak verir.\n//   ?adet=5   → son 5 kayıt (varsayılan 10)\n//   ?id=3     → tek kayıt (tüm ayrıntısıyla)\n//   ?etiket=stripe → yalnızca o etiketli kayıtlar\nconst sorgu = $('İstek Listesi (Webhook GET)').first().json.query || {};\nconst okuHata = $('Yakalananları Oku (Liste)').first().json.error;\nconst cikarHata = $('Yakalananları Çıkar (Liste)').first().json.error;\nif (okuHata || cikarHata) {\n  const m = String((okuHata && (okuHata.message || okuHata)) || (cikarHata && (cikarHata.message || cikarHata)));\n  return [{ json: { govde: { hata: (/ENOENT|no such file/i.test(m) || (!okuHata && /binary file/i.test(m)))\n    ? 'yakalanan-istekler.json yok — cp local-files/yakalanan-istekler.ornek.json local-files/yakalanan-istekler.json'\n    : 'yakalanan-istekler.json okunamadı: ' + m } } }];\n}\n\nconst j = $input.first().json || {};\nconst ham = (j.data && j.data.istekler) || j.istekler || [];\nconst istekler = Array.isArray(ham) ? ham : [];\n\nconst id = Number(sorgu.id) || 0;\nif (id) {\n  const k = istekler.find((x) => Number(x.id) === id);\n  return [{ json: { govde: k || { hata: '#' + id + ' bulunamadı' } } }];\n}\n\nconst etiket = String(sorgu.etiket || '').trim();\nconst adet = Math.min(50, Math.max(1, Number(sorgu.adet) || 10));\nconst suzulmus = etiket ? istekler.filter((x) => String(x.etiket || '') === etiket) : istekler;\nreturn [{ json: { govde: suzulmus.slice(-adet).reverse() } }];"
       },
       "id": "ed88839f-c113-4951-80e3-13020c28623c",
       "name": "Listeyi Süz (İstek)",
@@ -286,7 +290,8 @@
         140,
         600
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
@@ -301,11 +306,12 @@
         340,
         600
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
     },
     {
       "parameters": {
-        "jsCode": "// Telegram komutları: /istekler (son 5) · /istek <no> (ayrıntı) · /istektemizle\nconst cagri = $('Workflow 05\\'ten Çağrı (İstek)').first().json || {};\nconst chat = cagri.chat_id ? String(cagri.chat_id) : '';\nif (!chat) return [];\n\nconst esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));\nconst okuHata = $('Yakalananları Oku (Rapor)').first().json.error;\nconst okuMesaj = okuHata ? String(okuHata.message || okuHata) : '';\nconst cikarHata = $('Yakalananları Çıkar (Rapor)').first().json.error;\nif (okuHata || cikarHata) {\n  const dosyaYok = /ENOENT|no such file|not found/i.test(okuMesaj);\n  return [{ json: { chat_id: chat, yazilsin: false, istekler: [], text: dosyaYok\n    ? '🪤 Henüz istek yakalanmadı. Kurulum: cp local-files/yakalanan-istekler.ornek.json local-files/yakalanan-istekler.json'\n    : '🪤 yakalanan-istekler.json okunamadı: ' + (okuMesaj || 'bozuk dosya') } }];\n}\n\nconst j = $input.first().json || {};\nconst ham = (j.data && j.data.istekler) || j.istekler || [];\nconst istekler = Array.isArray(ham) ? ham : [];\nconst komut = String(cagri.komut || 'liste').toLowerCase();\nconst saat = (iso) => {\n  const d = new Date(iso);\n  return isNaN(d.getTime()) ? '??:??' : d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });\n};\n\nif (komut === 'temizle') {\n  return [{ json: {\n    chat_id: chat,\n    yazilsin: true,\n    istekler: [],\n    text: '🪤 ' + istekler.length + ' kayıt silindi. Yakalayıcı boş.',\n  } }];\n}\n\nif (komut === 'detay') {\n  const id = Number(cagri.id) || 0;\n  const k = istekler.find((x) => Number(x.id) === id);\n  if (!k) {\n    return [{ json: { chat_id: chat, yazilsin: false, istekler, text: '#' + id + ' bulunamadı. /istekler ile bakın.' } }];\n  }\n  const basliklar = Object.entries(k.basliklar || {}).map(([a, d]) => a + ': ' + d).join('\\n');\n  const sorgu = Object.entries(k.sorgu || {}).map(([a, d]) => a + '=' + d).join('&');\n  const govde = k.govde || '(gövde yok)';\n  const metin = [\n    '#' + k.id + ' ' + k.yontem + (k.etiket ? ' [' + k.etiket + ']' : '') + ' — ' + saat(k.zaman),\n    sorgu ? 'Sorgu: ' + sorgu : '',\n    k.ip ? 'IP: ' + k.ip : '',\n    '',\n    'Başlıklar:',\n    basliklar || '(yok)',\n    '',\n    'Gövde (' + k.govdeTipi + ', ' + k.boyut + ' karakter):',\n    govde,\n  ].filter((x) => x !== '').join('\\n');\n  return [{ json: { chat_id: chat, yazilsin: false, istekler, text: '<pre>' + esc(metin.slice(0, 3500)) + '</pre>' } }];\n}\n\nif (istekler.length === 0) {\n  return [{ json: { chat_id: chat, yazilsin: false, istekler, text:\n    '🪤 Henüz istek yakalanmadı.\\nTest için: curl -X POST http://localhost:5678/webhook/yakala -d \\'{\"a\":1}\\'' } }];\n}\nconst son = istekler.slice(-5).reverse();\nconst satirlar = son.map((k) => '#' + k.id + ' ' + saat(k.zaman) + ' ' + k.yontem +\n  (k.etiket ? ' [' + k.etiket + ']' : '') + ' — ' + k.govdeTipi + ', ' + k.boyut + ' karakter');\nreturn [{ json: {\n  chat_id: chat,\n  yazilsin: false,\n  istekler,\n  text: esc('🪤 Son ' + son.length + ' istek (toplam ' + istekler.length + '):\\n' + satirlar.join('\\n') +\n    '\\n\\nAyrıntı için: /istek <numara>'),\n} }];"
+        "jsCode": "// Telegram komutları: /istekler (son 5) · /istek <no> (ayrıntı) · /istektemizle\nconst cagri = $('Workflow 05\\'ten Çağrı (İstek)').first().json || {};\nconst chat = cagri.chat_id ? String(cagri.chat_id) : '';\nif (!chat) return [];\n\nconst esc = (s) => String(s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));\nconst okuHata = $('Yakalananları Oku (Rapor)').first().json.error;\nconst okuMesaj = okuHata ? String(okuHata.message || okuHata) : '';\nconst cikarHata = $('Yakalananları Çıkar (Rapor)').first().json.error;\nif (okuHata || cikarHata) {\n  // n8n 2.x: dosya yoksa okuma düğümü boş öğe döner; çıkarma düğümü \"binary yok\" der.\n  const dosyaYok = /ENOENT|no such file|not found/i.test(okuMesaj) ||\n    (!okuHata && /binary file/i.test(String((cikarHata && cikarHata.message) || cikarHata || '')));\n  return [{ json: { chat_id: chat, yazilsin: false, istekler: [], text: dosyaYok\n    ? '🪤 Henüz istek yakalanmadı. Kurulum: cp local-files/yakalanan-istekler.ornek.json local-files/yakalanan-istekler.json'\n    : '🪤 yakalanan-istekler.json okunamadı: ' + (okuMesaj || 'bozuk dosya') } }];\n}\n\nconst j = $input.first().json || {};\nconst ham = (j.data && j.data.istekler) || j.istekler || [];\nconst istekler = Array.isArray(ham) ? ham : [];\nconst komut = String(cagri.komut || 'liste').toLowerCase();\nconst saat = (iso) => {\n  const d = new Date(iso);\n  return isNaN(d.getTime()) ? '??:??' : d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });\n};\n\nif (komut === 'temizle') {\n  return [{ json: {\n    chat_id: chat,\n    yazilsin: true,\n    istekler: [],\n    text: '🪤 ' + istekler.length + ' kayıt silindi. Yakalayıcı boş.',\n  } }];\n}\n\nif (komut === 'detay') {\n  const id = Number(cagri.id) || 0;\n  const k = istekler.find((x) => Number(x.id) === id);\n  if (!k) {\n    return [{ json: { chat_id: chat, yazilsin: false, istekler, text: '#' + id + ' bulunamadı. /istekler ile bakın.' } }];\n  }\n  const basliklar = Object.entries(k.basliklar || {}).map(([a, d]) => a + ': ' + d).join('\\n');\n  const sorgu = Object.entries(k.sorgu || {}).map(([a, d]) => a + '=' + d).join('&');\n  const govde = k.govde || '(gövde yok)';\n  const metin = [\n    '#' + k.id + ' ' + k.yontem + (k.etiket ? ' [' + k.etiket + ']' : '') + ' — ' + saat(k.zaman),\n    sorgu ? 'Sorgu: ' + sorgu : '',\n    k.ip ? 'IP: ' + k.ip : '',\n    '',\n    'Başlıklar:',\n    basliklar || '(yok)',\n    '',\n    'Gövde (' + k.govdeTipi + ', ' + k.boyut + ' karakter):',\n    govde,\n  ].filter((x) => x !== '').join('\\n');\n  return [{ json: { chat_id: chat, yazilsin: false, istekler, text: '<pre>' + esc(metin.slice(0, 3500)) + '</pre>' } }];\n}\n\nif (istekler.length === 0) {\n  return [{ json: { chat_id: chat, yazilsin: false, istekler, text:\n    '🪤 Henüz istek yakalanmadı.\\nTest için: curl -X POST http://localhost:5678/webhook/yakala -d \\'{\"a\":1}\\'' } }];\n}\nconst son = istekler.slice(-5).reverse();\nconst satirlar = son.map((k) => '#' + k.id + ' ' + saat(k.zaman) + ' ' + k.yontem +\n  (k.etiket ? ' [' + k.etiket + ']' : '') + ' — ' + k.govdeTipi + ', ' + k.boyut + ' karakter');\nreturn [{ json: {\n  chat_id: chat,\n  yazilsin: false,\n  istekler,\n  text: esc('🪤 Son ' + son.length + ' istek (toplam ' + istekler.length + '):\\n' + satirlar.join('\\n') +\n    '\\n\\nAyrıntı için: /istek <numara>'),\n} }];"
       },
       "id": "01bbb9c2-5189-4be1-9844-a1caafd529c7",
       "name": "İstek Raporu",
