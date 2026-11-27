@@ -312,7 +312,8 @@ class Calistirici:
         try:
             if yazar and self.boru_hatti:
                 return {**taban, **self.yazma_akisi(is_, tur, ayar, zincir, klasor, test)}
-            s = self.calistir(zincir, is_["kart"], klasor if klasor_gerek else None,
+            hedef = klasor if klasor_gerek else None
+            s = self.calistir(zincir, kart_hazirla(is_, hedef), hedef,
                               "yaz" if yazar else "plan", sistem=ayar.get("sistem") or "")
         finally:
             if kilit:
@@ -402,7 +403,7 @@ class Calistirici:
 
     def _yaz_test_incele(self, is_, tur, ayar, zincir, klasor, test, kayit, bas) -> dict:
         a = self.args
-        kart = is_["kart"]
+        kart = kart_hazirla(is_, klasor)
         mesaj = f"İş #{is_['id']} madde {is_.get('madde', 0)}: {op.kisalt(is_.get('baslik'), 60)}"
         toplam = Toplam()
         s = toplam.ekle(self.calistir(zincir, kart, klasor, "yaz"))
@@ -571,6 +572,13 @@ class Calistirici:
         self.isleri_kaydet()
         print(f"  ✓ taslak PR: {url}")
         return {"url": url}
+
+
+def kart_hazirla(is_: dict, klasor) -> str:
+    """Maddenin kartı; hedef depoda PROGRESS.md varsa başına onu tek giriş noktası olarak okutan not eklenir."""
+    kart = str(is_.get("kart") or "")
+    notu = op.progress_notu(klasor)
+    return f"{notu}\n\n{kart}" if notu else kart
 
 
 def test_alani(t: dict) -> dict:

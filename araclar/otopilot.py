@@ -100,6 +100,7 @@ IZINLI = [
 ARACLAR = "Read,Edit,Write,Glob,Grep,Bash,TodoWrite,NotebookEdit,WebFetch,WebSearch"
 OZET_DOSYASI = "CLAUDE.local.md"  # Claude Code her oturumda kendiliğinden okur
 OZET_YENILE = 10                   # ana dala bu kadar commit girince özet yenilenir
+PROGRESS_DOSYASI = "PROGRESS.md"   # hedef depoda varsa oturumun tek giriş noktası (özet hazırlanmaz)
 
 YASAK = ["Bash(git push *)", "Bash(git remote *)", "Bash(git config *)", "Bash(gh *)"]
 
@@ -344,7 +345,21 @@ def dal_adi(no: int, baslik: str) -> str:
 GUVENILIR = ("OWNER", "MEMBER", "COLLABORATOR")
 
 
-def issue_istemi(d: dict, ben: str = "") -> str:
+def progress_var(klasor) -> bool:
+    return bool(klasor) and (Path(klasor) / PROGRESS_DOSYASI).is_file()
+
+
+def progress_notu(klasor) -> str:
+    """Hedef depoda PROGRESS.md varsa oturuma onu tek giriş noktası olarak okutan not; yoksa ''.
+    Token tasarrufu: oturum README gibi uzun belgeleri ya da tüm depoyu baştan taramaz."""
+    if not progress_var(klasor):
+        return ""
+    return (f"Bu depoda {PROGRESS_DOSYASI} var: tek giriş noktası odur. İşe başlamadan önce onu oku ve "
+            "oradaki kurallara uy. Başka belgeyi (README vb.) yalnızca orada adı geçiyorsa ya da iş gerektiriyorsa "
+            "aç; tüm depoyu baştan tarama.")
+
+
+def issue_istemi(d: dict, ben: str = "", progress: bool = False) -> str:
     # Yalnızca depo sahibi / üyeleri / katkıcılarının yorumları (yabancı yorum = komut enjeksiyonu riski).
     yorumlar = [y for y in (d.get("comments") or [])
                 if str(y.get("authorAssociation", "")).upper() in GUVENILIR
@@ -360,13 +375,17 @@ def issue_istemi(d: dict, ben: str = "") -> str:
         for y in yorumlar:
             yazan = (y.get("author") or {}).get("login", "?")
             satirlar.append(f"- @{yazan}: {kisalt(y.get('body'), 800)}")
+    yon = (f"Önce {PROGRESS_DOSYASI}'yi oku: bu depoda tek giriş noktası odur (durum, kurallar, doğrulama komutu). "
+           "Başka belgeyi (README vb.) yalnızca orada adı geçiyorsa ya da iş gerektiriyorsa aç; tüm depoyu baştan "
+           "tarama." if progress else
+           f"Yönünü bulmak için {OZET_DOSYASI} dosyasındaki depo özetini kullan; tüm depoyu baştan taramana gerek yok.")
     satirlar += [
         "",
         "---",
         "Bu issue'yu bu depoda çöz. Gözetimsiz çalışıyorsun; soru soramazsın.",
         "1. Yalnızca issue'nun istediğini yap. İlgisiz yeniden düzenleme, biçim değişikliği ya da bağımlılık güncellemesi yapma.",
-        f"2. Yönünü bulmak için {OZET_DOSYASI} dosyasındaki depo özetini kullan; tüm depoyu baştan taramana gerek yok. "
-        "Ama değiştireceğin dosyaları ve depodaki benzer örnekleri mutlaka oku, onların kalıbını izle. Özetle kod "
+        f"2. {yon} "
+        "Ama değiştireceğin dosyaları ve depodaki benzer örnekleri mutlaka oku, onların kalıbını izle. Belgeyle kod "
         "çelişirse kod geçerlidir. CLAUDE.md, CONTRIBUTING ve depo skill'leri varsa kurallarına uy.",
         "3. Projenin test, lint ya da derleme komutu varsa çalıştır; değişikliğin bunları bozmasın. Uygunsa test ekle.",
         "4. Bitince değişiklikleri commit et (git add + git commit). git push yapma, PR açma, dal değiştirme: bunları çalıştırıcı yapar.",
@@ -786,7 +805,7 @@ class Otopilot:
         self.tg(f"🛠 {repo.split('/')[-1]}#{no} başladı: {kisalt(baslik, 80)}")
         bas = time.time()
         self.asama("Claude çalışıyor")
-        s = self.claude(issue_istemi(d, self.ben()), klasor)
+        s = self.claude(issue_istemi(d, self.ben(), progress=progress_var(klasor)), klasor)
         if s is None:   # limit / geçici hata — issue sırada kalır
             self.depoyu_temizle(klasor, ana)
             return
@@ -834,7 +853,7 @@ class Otopilot:
     def ozet_hazirla(self, repo: str, klasor: Path, ana: str) -> bool:
         """Depo özeti (CLAUDE.local.md) yoksa ya da eskidiyse bir oturumda hazırlatır.
         Yalnızca otopilotun klonunda durur, commit edilmez. Limitte False."""
-        if not self.ayar.ozet:
+        if not self.ayar.ozet or progress_var(klasor):   # PROGRESS.md varsa özet oturumu gereksiz
             return True
         dosya = klasor / OZET_DOSYASI
         haric = klasor / ".git" / "info" / "exclude"
