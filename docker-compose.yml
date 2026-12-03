@@ -55,6 +55,9 @@ services:
       # Boş bırakılırsa bot dalları sessizce devre dışı kalır.
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+      # Telegram yoksa 22–26'nın bildirimleri bu adrese mail olarak gider
+      # (SMTP credential'ı ilgili "… Mail At" düğümünde seçilir).
+      - BILDIRIM_MAIL=${BILDIRIM_MAIL:-}
       # Günaydın brifingi (workflow 10) — hava durumu konumu, .env'den gelir.
       # Boş bırakılırsa İstanbul kullanılır.
       - HAVA_SEHIR=${HAVA_SEHIR:-}

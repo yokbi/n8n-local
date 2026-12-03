@@ -217,9 +217,11 @@ Atlanırsa **sessizce** çalışmazlar:
       `/butce`, `/abonelik`, `/tarihler` ve `/hafta` için workflow 05'teki
       *Alışkanlık / Bütçe / Abonelik / Tarih / Rapor Workflow'una İlet*
       düğümlerinde hedefi seçin (README §14).
-- [ ] **Telegram'sız kullanım** — 22–26 bildirimleri Telegram yoksa mail ile
-      gider; her birinin *… Mail At (SMTP)* düğümünde credential ve adres
-      alanlarını doldurun.
+- [x] **Telegram'sız kullanım** — 22–26 bildirimleri Telegram yoksa
+      `.env`'deki `BILDIRIM_MAIL` adresine mail ile gider (adres alanı artık
+      düğümde değil). Sizden: `BILDIRIM_MAIL` yazıp her birinin *… Mail At (SMTP)*
+      düğümünde SMTP credential'ını seçin. İkisi de boşsa workflow anlaşılır
+      hatayla durur (README §14).
 
 ---
 

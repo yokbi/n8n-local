@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## 🎂 Önemli tarihler — doğum günü, yıl dönümü\n\nTarihi bir kez girin; her yıl kendiliğinden, **bir hafta önce**,\n**bir gün önce** ve **gününde** hatırlatılır. Yıl biliniyorsa yaş ya\nda kaçıncı yıl olduğu da yazılır.\n\n### Kurulum\n1. `cp local-files/tarihler.ornek.json local-files/tarihler.json`\n   (isterseniz atlayın — ilk eklemede dosya kendiliğinden oluşur)\n2. Workflow'u **Active** yapın. Credential gerekmez.\n3. Telegram kurulu değilse **Tarih Hatırlatmasını Mail At** düğümünde\n   SMTP credential'ını seçip iki adres alanını değiştirin.\n4. Telegram komutları için workflow 05'teki\n   **Tarih Workflow'una İlet** düğümünde bu workflow'u seçin.\n\n### Kullanım\n```\n/tarihler                                    → yaklaşan 10 tarih\n/tarih ekle 14.03.1964 Annemin doğum günü    → 🎂 yaşını da söyler\n/tarih ekle 02.06 Evlilik yıl dönümü         → 💍 yılsız da olur\n/tarih sil 3\n```\n```bash\ncurl -X POST http://localhost:5678/webhook/tarih \\\n  -H 'Content-Type: application/json' -d '{\"metin\":\"ekle 02.06 Evlilik yıl dönümü\"}'\n```",
+        "content": "## 🎂 Önemli tarihler — doğum günü, yıl dönümü\n\nTarihi bir kez girin; her yıl kendiliğinden, **bir hafta önce**,\n**bir gün önce** ve **gününde** hatırlatılır. Yıl biliniyorsa yaş ya\nda kaçıncı yıl olduğu da yazılır.\n\n### Kurulum\n1. `cp local-files/tarihler.ornek.json local-files/tarihler.json`\n   (isterseniz atlayın — ilk eklemede dosya kendiliğinden oluşur)\n2. Workflow'u **Active** yapın. Credential gerekmez.\n3. Telegram kurulu değilse `.env`'e `BILDIRIM_MAIL=adresiniz`\n   yazın ve **Tarih Hatırlatmasını Mail At** düğümünde SMTP credential'ını seçin.\n   İkisi de boşsa bildirim anı hata verir (sessiz kalmaz).\n4. Telegram komutları için workflow 05'teki\n   **Tarih Workflow'una İlet** düğümünde bu workflow'u seçin.\n\n### Kullanım\n```\n/tarihler                                    → yaklaşan 10 tarih\n/tarih ekle 14.03.1964 Annemin doğum günü    → 🎂 yaşını da söyler\n/tarih ekle 02.06 Evlilik yıl dönümü         → 💍 yılsız da olur\n/tarih sil 3\n```\n```bash\ncurl -X POST http://localhost:5678/webhook/tarih \\\n  -H 'Content-Type: application/json' -d '{\"metin\":\"ekle 02.06 Evlilik yıl dönümü\"}'\n```",
         "width": 540,
         "height": 840
       },
@@ -341,7 +341,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Telegram kurulu DEĞİLSE hatırlatma mail olarak gider (çift bildirim olmasın).\nconst j = $input.first().json;\nif (!j.gonderilecek) return [];\nconst kurulu = String($env.TELEGRAM_BOT_TOKEN || '').trim() && String($env.TELEGRAM_CHAT_ID || '').trim();\nif (kurulu) return [];\nreturn [{ json: { konu: j.konu, html: j.html } }];"
+        "jsCode": "// Telegram kurulu DEĞİLSE hatırlatma mail olarak gider (çift bildirim olmasın).\n// Alıcı .env'deki BILDIRIM_MAIL; o da boşsa bildirim sessizce kaybolmasın\n// diye anlaşılır bir hata bırakılır (n8n → Executions, workflow 11).\nconst j = $input.first().json;\nif (!j.gonderilecek) return [];\nconst kurulu = String($env.TELEGRAM_BOT_TOKEN || '').trim() && String($env.TELEGRAM_CHAT_ID || '').trim();\nif (kurulu) return [];\nconst alici = String($env.BILDIRIM_MAIL || '').trim();\nif (!alici) {\n  throw new Error('Bildirim gönderilemedi (Tarih): Telegram kurulu değil (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID boş) ' +\n    've BILDIRIM_MAIL boş. .env\\'e Telegram bilgilerini ya da BILDIRIM_MAIL=adresiniz yazıp docker compose up -d; ' +\n    'mail için \"Tarih Hatırlatmasını Mail At (SMTP)\" düğümünde SMTP credential\\'ını seçin.');\n}\nif (!/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(alici)) {\n  throw new Error('Bildirim gönderilemedi (Tarih): BILDIRIM_MAIL geçerli bir adres değil → ' + alici);\n}\nreturn [{ json: { konu: j.konu, html: j.html, alici } }];"
       },
       "id": "2b48de3e-97cd-527f-aece-ac4cbfac0e79",
       "name": "Telegram Yoksa Mail (Tarih)",
@@ -354,8 +354,8 @@
     },
     {
       "parameters": {
-        "fromEmail": "sizin-adresiniz@gmail.com",
-        "toEmail": "sizin-adresiniz@gmail.com",
+        "fromEmail": "={{ $json.alici }}",
+        "toEmail": "={{ $json.alici }}",
         "subject": "={{ $json.konu }}",
         "emailFormat": "html",
         "html": "={{ $json.html }}",
