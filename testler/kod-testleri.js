@@ -2331,6 +2331,107 @@ console.log('01–28 — dosya yok (n8n 2.x boş okuma)');
   });
 }
 
+// ═══ 22–26 — Telegram'sız kullanım: Telegram yoksa mail, ikisi de yoksa hata ═══
+console.log("22–26 — Telegram'sız kullanım (mail yedeği)");
+{
+  const BILDIRIM = [
+    ['22-aliskanlik-takibi.json', 'Alışkanlık', 'Telegram Kurulu mu? (Alışkanlık)', 'Hatırlatmayı Mail At (SMTP)', 'Alışkanlık Gövdesi (Akşam)'],
+    ['23-butce-nobetcisi.json', 'Bütçe', 'Telegram Kurulu mu? (Bütçe)', 'Bütçe Uyarısını Mail At (SMTP)', 'Bütçe Gövdesi (Akşam)'],
+    ['24-abonelik-takibi.json', 'Abonelik', 'Telegram Kurulu mu? (Abonelik)', 'Ödeme Hatırlatmasını Mail At (SMTP)', 'Abonelik Gövdesi (Sabah)'],
+    ['25-onemli-tarihler.json', 'Tarih', 'Telegram Kurulu mu? (Tarih)', 'Tarih Hatırlatmasını Mail At (SMTP)', 'Tarih Gövdesi (Sabah)'],
+    ['26-haftalik-rapor.json', 'Rapor', 'Hedef Sohbet (Rapor)', 'Raporu Mail At (SMTP)', null],
+  ];
+  const TG = { TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_CHAT_ID: '42' };
+  const MAIL = { BILDIRIM_MAIL: 'ben@ornek.com' };
+  const hataMesaji = (fn) => { try { fn(); } catch (e) { return e.message; } return ''; };
+  for (const [dosya, etiket, tgAd, mailAd, govdeAd] of BILDIRIM) {
+    const d = wf(dosya);
+    const no = dosya.slice(0, 2);
+    const mailKod = kodu(d, 'Telegram Yoksa Mail (' + etiket + ')');
+    const tgKod = kodu(d, tgAd);
+    const rapor = no === '26';
+    // Zamanlanmış bildirim öğesi (22–25: gonderilecek; 26: kaynak=zaman).
+    const oge = rapor
+      ? { kaynak: 'zaman', chat_id: '', text: 'Rapor', konu: 'Haftalık rapor', html: '<p>Rapor</p>' }
+      : { gonderilecek: true, text: 'Hatırlatma', konu: 'Konu', html: '<p>Gövde</p>' };
+    const calis = (kod, env) => calistir(kod, { girdi: [oge], env });
+
+    dene(no + ': Telegram var + mail var → yalnız Telegram (çift bildirim yok)', () => {
+      const env = { ...TG, ...MAIL };
+      const t = calis(tgKod, env);
+      esit(t.length, 1, 'Telegram öğesi'); esit(t[0].json.chat_id, '42'); esit(t[0].json.text, oge.text);
+      esit(calis(mailKod, env).length, 0, 'mail dalı');
+    });
+    dene(no + ': Telegram var + mail yok → Telegram, hata yok', () => {
+      esit(calis(tgKod, TG).length, 1, 'Telegram öğesi');
+      esit(calis(mailKod, TG).length, 0, 'mail dalı');
+    });
+    dene(no + ': Telegram yok + BILDIRIM_MAIL var → mail (konu, html, alıcı)', () => {
+      esit(calis(tgKod, MAIL).length, 0, 'Telegram dalı');
+      const m = calis(mailKod, { ...MAIL, BILDIRIM_MAIL: '  ben@ornek.com ' });
+      esit(m.length, 1, 'mail öğesi');
+      esit(m[0].json.alici, 'ben@ornek.com'); esit(m[0].json.konu, oge.konu); esit(m[0].json.html, oge.html);
+    });
+    dene(no + ': yalnız token var (chat id boş) → Telegram kurulu sayılmaz, mail gider', () => {
+      const env = { TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_CHAT_ID: ' ', ...MAIL };
+      esit(calis(tgKod, env).length, 0, 'Telegram dalı');
+      esit(calis(mailKod, env).length, 1, 'mail öğesi');
+    });
+    dene(no + ': ikisi de yok → sessiz düşmez, anlaşılır hata', () => {
+      esit(calis(tgKod, {}).length, 0, 'Telegram dalı');
+      const m = hataMesaji(() => calis(mailKod, { TELEGRAM_BOT_TOKEN: '', TELEGRAM_CHAT_ID: '', BILDIRIM_MAIL: '' }));
+      if (!m.includes('Bildirim gönderilemedi (' + etiket + ')') || !m.includes('BILDIRIM_MAIL') ||
+          !m.includes('TELEGRAM_BOT_TOKEN') || !m.includes(mailAd)) throw new Error('hata mesajı: ' + m);
+    });
+    dene(no + ': BILDIRIM_MAIL geçersiz → hata (yanlış adrese gitmez)', () => {
+      const m = hataMesaji(() => calis(mailKod, { BILDIRIM_MAIL: 'adresiniz' }));
+      if (!m.includes('geçerli bir adres değil')) throw new Error('hata mesajı: ' + m);
+    });
+    if (rapor) {
+      dene(no + ': /hafta (bot) ve webhook isteğinde mail dalı hiç çalışmaz, hata da vermez', () => {
+        for (const kaynak of ['bot', 'webhook']) {
+          esit(calistir(mailKod, { girdi: [{ ...oge, kaynak, chat_id: '7' }], env: {} }).length, 0, kaynak);
+        }
+        const b = calistir(tgKod, { girdi: [{ ...oge, kaynak: 'bot', chat_id: '7' }], env: { TELEGRAM_BOT_TOKEN: 'x' } });
+        esit(b[0].json.chat_id, '7', 'isteyen sohbet');
+      });
+    } else {
+      dene(no + ': gönderilecek bir şey yoksa ikisi de yokken hata vermez', () => {
+        const bos = { gonderilecek: false, yazilsin: false };
+        esit(calistir(mailKod, { girdi: [bos], env: {} }).length, 0, 'mail dalı');
+        esit(calistir(tgKod, { girdi: [bos], env: {} }).length, 0, 'Telegram dalı');
+      });
+    }
+
+    dene(no + ': yapı — mail düğümü BILDIRIM_MAIL adresini kullanır, durumdan önce çalışır', () => {
+      const n = d.nodes.find((x) => x.name === mailAd);
+      esit(n.type, 'n8n-nodes-base.emailSend', 'düğüm türü');
+      esit(n.parameters.toEmail, '={{ $json.alici }}', 'alıcı');
+      esit(n.parameters.fromEmail, '={{ $json.alici }}', 'gönderen');
+      if (JSON.stringify(n.parameters).includes('sizin-adresiniz')) throw new Error('yer tutucu adres kalmış');
+      const hedef = (d.connections['Telegram Yoksa Mail (' + etiket + ')'].main[0] || []).map((h) => h.node);
+      if (!hedef.includes(mailAd)) throw new Error('mail dalı bağlı değil: ' + hedef);
+      if (!mailKod.includes("String($env.BILDIRIM_MAIL || '').trim()")) throw new Error('$env deseni farklı');
+      const kaynakAd = Object.keys(d.connections).find((k) => (d.connections[k].main[0] || []).some((h) => h.node === 'Telegram Yoksa Mail (' + etiket + ')'));
+      const kardes = d.connections[kaynakAd].main[0].map((h) => h.node);
+      const tgKardes = no === '26' ? 'Hedef Sohbet (Rapor)' : tgAd;
+      if (!kardes.includes(tgKardes)) throw new Error('Telegram ve mail dalı aynı düğümden çıkmıyor');
+      if (govdeAd) {
+        // executionOrder v1 dalları yukarıdan aşağı çalıştırır: mail hatası,
+        // "gönderildi" bilgisini yazan gövde dalından önce gelmeli.
+        if (!kardes.includes(govdeAd)) throw new Error('gövde dalı kardeş değil');
+        const y = (ad) => d.nodes.find((x) => x.name === ad).position[1];
+        if (!(y('Telegram Yoksa Mail (' + etiket + ')') < y(govdeAd))) throw new Error('mail dalı gövdenin altında');
+        esit((d.settings || {}).executionOrder, 'v1', 'executionOrder');
+      }
+    });
+  }
+  dene('docker-compose ve .env.example BILDIRIM_MAIL içerir', () => {
+    if (!/BILDIRIM_MAIL=\$\{BILDIRIM_MAIL:-\}/.test(fs.readFileSync('docker-compose.yml', 'utf8'))) throw new Error('docker-compose');
+    if (!/^BILDIRIM_MAIL=$/m.test(fs.readFileSync('.env.example', 'utf8'))) throw new Error('.env.example');
+  });
+}
+
 // ═══ Yapı — tüm workflow dosyaları ═══
 // Code düğümü dışındaki hataları yakalar: bozuk konum, dosya yolu yerine sayı
 // yazılmış okuma düğümü (ifade "=" ile başlarsa serbest), var olmayan düğüme giden bağlantı, tekrarlanan ad.

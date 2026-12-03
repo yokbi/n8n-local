@@ -836,6 +836,14 @@ Tekrarlanan, zamana yayılan işler için beş workflow. Hepsi yereldir,
 credential gerektirmez; Telegram kuruluysa bildirim oraya, değilse mail
 olarak gider. Tasarım ayrıntıları: [`YENI-OZELLIKLER.md`](YENI-OZELLIKLER.md).
 
+**Telegram'sız kullanım:** `.env`'e `BILDIRIM_MAIL=adresiniz` yazıp
+`docker compose up -d`, sonra her workflow'un **… Mail At (SMTP)** düğümünde
+SMTP credential'ını seçin (§4-A). Telegram kuruluysa yalnız Telegram'a gider
+(çift bildirim olmaz). Telegram da `BILDIRIM_MAIL` da boşsa bildirim anında
+workflow *"Bildirim gönderilemedi … BILDIRIM_MAIL boş"* hatasıyla durur
+(Executions'ta ve workflow 11'de görünür); durum dosyasına "gönderildi" yazılmaz,
+bir sonraki çalışmada yeniden dener.
+
 | # | Workflow | Ne verir | Telegram |
 |---|---|---|---|
 | 22 | Alışkanlık takibi | 🔥 Seri, son 7 gün, akşam hatırlatması | `/aliskanlik` · `/yaptim 2` |
