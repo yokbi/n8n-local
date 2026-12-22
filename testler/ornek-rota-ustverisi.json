@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "items": [
+    {"no": 1, "tur": "ozet", "in_bound": 400, "out_bound": 100},
+    {"no": 2, "tur": "kucuk-kod", "in_bound": 1400, "out_bound": 480, "privacy": "internal"},
+    {"no": 3, "tur": "inceleme", "in_bound": 8000, "out_bound": 800, "privacy": "sensitive"}
+  ]
+}
