@@ -13,6 +13,7 @@ local-files/yedek/*
 yedekler/
 # geri-yukle betiğinin sakladığı eski .env kopyaları — anahtar içerir.
 .env.onceki-*
+.env.yedek-*
 
 # Python önbelleği
 __pycache__/
