@@ -1513,11 +1513,14 @@ yapabilirsiniz; `~/.config/opencode/opencode.json`:
   "models": {"nvidia-kod": {"name": "nvidia-kod"}}}}}
 ```
 
+NVIDIA hata verirse ya da sınırı dolarsa istek yerel `yerel-kod` modeline düşer, Gemini'ye geçmez.
+
 Antigravity CLI (`agy`) Gemini CLI'nin yerini aldı: Google hesabıyla abonelik
 modelleri (Gemini 4 Argon vb.) artık oradan kullanılır. Kurulum (Windows):
 `winget install --id Google.AntigravityCLI --scope user`, ilk `agy` çalıştırmasında
 Google girişi; modeller `agy models`. İstem stdin'den değil `-p`'nin değerinden
-gider. LiteLLM'deki `gemini-hizli` ise API anahtarıyla çalışır, bundan bağımsızdır.
+gider. LiteLLM'deki `gemini-hizli` ise API anahtarıyla çalışır, bundan bağımsızdır;
+yalnızca adıyla istenirse kullanılır.
 
 Codex, Antigravity ve OpenCode bayrakları `araclar/ajanlar.json`'da
 `"dogrula"` notuyla durur: kurulumdan sonra her birinde `--help` ile

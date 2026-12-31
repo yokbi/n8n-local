@@ -699,6 +699,18 @@ class ModelIstemci(unittest.TestCase):
                         self.assertEqual(sonuc["limit"], code == 429)
                         self.assertEqual(kayit.zincir(tur), ["litellm:yerel-hizli"])
 
+    def test_litellm_yedekleri_yalniz_yerel(self):
+        metin = (KOK / "litellm" / "config.yaml").read_text(encoding="utf-8")
+        bolum = metin.split("\n  fallbacks:\n", 1)[1]
+        yedekler = {}
+        for satir in bolum.splitlines():
+            if not satir.startswith("    - "):
+                break
+            ad, liste = satir[6:].split(":", 1)
+            yedekler[ad] = json.loads(liste)
+        self.assertEqual(yedekler, {"nvidia-kod": ["yerel-kod"], "gemini-hizli": ["yerel-hizli"]})
+        self.assertNotRegex(metin, r"(?m)^\s*(default_fallbacks|context_window_fallbacks|content_policy_fallbacks)\s*:")
+
     def test_429_tek_yeniden_deneme(self):
         self.s.hata_429 = 1
         c = mi.chat("nvidia-kod", [{"role": "user", "content": "x"}], url=self.s.url, anahtar="k",
