@@ -250,7 +250,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Dosyaya yalnızca sayfa listesi (güncel parmak izleriyle) yazılır.\nconst j = $input.first().json;\nif (!j.yazilsin) return [];\nreturn [{ json: { sayfalar: j.sayfalar } }];"
+        "jsCode": "// Bildirim gönderilemediyse dosya yazılmaz: aynı bildirim sonraki turda yeniden denenir.\n// (400: Telegram mesajın kendisini reddetti; yeniden denemek işe yaramaz, durum yazılır.)\nlet _yanitlar = [];\ntry { _yanitlar = $('Değişikliği Telegrama Gönder').all(); } catch (e) { /* Telegram dalı bu turda çalışmadı */ }\nconst _hata = _yanitlar.map((x) => x.json && x.json.error).filter(Boolean).map((h) => String(h.message || h))\n  .find((m) => !/^400\\b/.test(m));\nif (_hata) throw new Error('Bildirim gönderilemedi; sonraki turda yeniden denenecek → ' + _hata.slice(0, 200));\n\n// Dosyaya yalnızca sayfa listesi (güncel parmak izleriyle) yazılır.\nconst j = $input.first().json;\nif (!j.yazilsin) return [];\nreturn [{ json: { sayfalar: j.sayfalar } }];"
       },
       "id": "fdc3ee0f-2fce-492a-9466-ebe0ac869a04",
       "name": "Sayfa Gövdesi",

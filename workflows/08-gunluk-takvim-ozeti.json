@@ -70,7 +70,8 @@
         "calendar": {
           "__rl": true,
           "value": "primary",
-          "mode": "id"
+          "mode": "list",
+          "cachedResultName": "Ana takvim"
         },
         "returnAll": true,
         "options": {

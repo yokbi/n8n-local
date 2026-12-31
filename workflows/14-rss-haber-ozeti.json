@@ -308,7 +308,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Dosyaya yalnızca görülen bağlantı listesi yazılır.\nconst j = $input.first().json;\nif (!j.yazilsin) return [];\nreturn [{ json: { gorulen: j.gorulen, sonCalisma: new Date().toISOString() } }];"
+        "jsCode": "// Bildirim gönderilemediyse dosya yazılmaz: aynı bildirim sonraki turda yeniden denenir.\n// (400: Telegram mesajın kendisini reddetti; yeniden denemek işe yaramaz, durum yazılır.)\nlet _yanitlar = [];\ntry { _yanitlar = $('Haberleri Telegrama Gönder').all(); } catch (e) { /* Telegram dalı bu turda çalışmadı */ }\nconst _hata = _yanitlar.map((x) => x.json && x.json.error).filter(Boolean).map((h) => String(h.message || h))\n  .find((m) => !/^400\\b/.test(m));\nif (_hata) throw new Error('Bildirim gönderilemedi; sonraki turda yeniden denenecek → ' + _hata.slice(0, 200));\n\n// Dosyaya yalnızca görülen bağlantı listesi yazılır.\nconst j = $input.first().json;\nif (!j.yazilsin) return [];\nreturn [{ json: { gorulen: j.gorulen, sonCalisma: new Date().toISOString() } }];"
       },
       "id": "1450e31a-467c-4ea0-994e-d97c4f8a55ec",
       "name": "RSS Gövdesi",

@@ -31,6 +31,10 @@ services:
       # Zamanlamaların doğru saatte çalışması için saat dilimi.
       - GENERIC_TIMEZONE=${GENERIC_TIMEZONE:-Europe/Istanbul}
       - TZ=${GENERIC_TIMEZONE:-Europe/Istanbul}
+      # n8n 2.x, Code düğümlerini ayrı bir "node" süreciyle çalıştırır ama ona
+      # TZ'yi iletmez; süreç UTC'de kalır ve "/hatirlat 18:30" üç saat geç gelir.
+      # PATH'te öne geçen n8n_node sarmalayıcısı (dosyanın sonunda) bunu düzeltir.
+      - PATH=/opt/n8n-saat:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
       # Gizlilik: telemetri ve dışarıya veri gönderen özellikler kapalı.
       - N8N_DIAGNOSTICS_ENABLED=false
       - N8N_VERSION_NOTIFICATIONS_ENABLED=false
@@ -77,6 +81,8 @@ services:
       # /webhook/olay, /webhook/olaylar ve /webhook/kuyruk için paylaşılan
       # anahtar (x-webhook-anahtari başlığı). Boşsa anahtarsız kabul edilir.
       - WEBHOOK_ANAHTARI=${WEBHOOK_ANAHTARI:-}
+      # Fiş fotoğrafını (workflow 29) okuyacak, görme destekli model; boşsa OLLAMA_MODEL.
+      - FIS_MODEL=${FIS_MODEL:-}
       # RSS özetinde (workflow 14) yerel AI kullanılsın mı: 1 = evet.
       - RSS_AI_OZET=${RSS_AI_OZET:-}
       # Workflow yedeği (workflow 15) için n8n panel API anahtarı — isteğe bağlı.
@@ -89,6 +95,8 @@ services:
       # /y, /yorumlar, /magaza … komutları bu adrese x-komut-anahtari ile iletilir.
       - YERELAI_URL=${YERELAI_URL:-http://host.docker.internal:8790}
       - YERELAI_ANAHTARI=${YERELAI_ANAHTARI:-}
+      # Nabız (workflow 31): n8n durursa yerelai haber verir. Boşsa kapalı.
+      - YERELAI_NABIZ_ANAHTARI=${YERELAI_NABIZ_ANAHTARI:-}
       # LAN'dan http ile (IP adresiyle) erişecekseniz şu satırı açın:
       # - N8N_SECURE_COOKIE=false
     # Bilgisayarın kendisindeki servislere (yerelai'nin kurduğu Ollama)
@@ -97,6 +105,10 @@ services:
     # Ollama yalnızca 127.0.0.1'i dinlediği için "ai" profili daha kolaydır.
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    configs:
+      - source: n8n_node
+        target: /opt/n8n-saat/node
+        mode: 0555
     volumes:
       # Tüm n8n verisi: SQLite veritabanı, workflow'lar, şifreli credential'lar.
       - n8n_data:/home/node/.n8n
@@ -165,6 +177,15 @@ services:
       - "127.0.0.1:11434:11434"
     volumes:
       - ollama_data:/root/.ollama
+
+configs:
+  # Code düğümlerinin süreci doğru saat dilimiyle başlasın (yukarıdaki PATH notu).
+  # Buradaki çift dolar işareti Compose'un tek dolar yazımıdır.
+  n8n_node:
+    content: |
+      #!/bin/sh
+      export TZ="$${TZ:-$$GENERIC_TIMEZONE}"
+      exec /usr/local/bin/node "$$@"
 
 volumes:
   n8n_data:
