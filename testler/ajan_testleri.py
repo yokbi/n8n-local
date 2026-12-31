@@ -22,6 +22,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -296,13 +297,15 @@ class Limitler(Temel):
         bitis = op.tarih_oku(self.durum()["codex"]["limit_bitis"])
         self.assertAlmostEqual(bitis.timestamp(), time.time() + 2 * 3600 + 180, delta=15)
 
-    def test_litellm_429_yedek_takma_ada_gecer(self):
+    def test_litellm_429_ozet_geri_siraya(self):
         self.litellm.hata_429_modeller = {"yerel-hizli"}
         s = self.calistir([madde(tur="ozet")])[0]
-        self.assertEqual(s["ajan"], "litellm:gemini-hizli")
-        self.assertTrue(s["yedege_gecildi"])
-        self.assertIn("[gemini-hizli] kısa özet", s["ozet"])
+        self.assertTrue(s["limit"])
+        self.assertFalse(s["basarili"])
+        self.assertFalse(s["yedege_gecildi"])
+        self.assertIn("geri sıraya", self.cikti)
         self.assertTrue(self.durum()["litellm:yerel-hizli"]["limit_bitis"])
+        self.assertEqual([i["govde"]["model"] for i in self.litellm.istekler], ["yerel-hizli"] * 2)
 
     def test_kurulu_olmayan_ve_giris_sorunu_atlanir(self):
         self.ortam(AJAN_KAPALI="opencode", SAHTE_CODEX="girissiz")
@@ -674,6 +677,27 @@ class ModelIstemci(unittest.TestCase):
         self.s = SahteModelSunucusu(cevap="merhaba").baslat()
         self.addCleanup(self.s.durdur)
         self.bekleyisler = []
+
+    def test_ozet_ve_magaza_yerel_hatada_buluta_gecmez(self):
+        kayit = aj.Kayit()
+        env = {"LITELLM_URL": self.s.url, "LITELLM_ANAHTARI": "test", "AJAN_KAPALI": "",
+               "MODEL_OLLAMA_URL": self.s.kok}
+        with mock.patch.dict(os.environ, env), tempfile.TemporaryDirectory() as tmp:
+            for tur in ("ozet", "magaza"):
+                for code in (429, 503):
+                    with self.subTest(tur=tur, code=code):
+                        self.s.istekler.clear()
+                        self.s.hata_429_modeller = {"yerel-hizli"} if code == 429 else set()
+                        self.s.hata_503_modeller = {"yerel-hizli"} if code == 503 else set()
+                        durum = aj.Durum(Path(tmp) / f"{tur}-{code}.json")
+                        sonuc = aj.zincirle_calistir(kayit, durum, kayit.zincir(tur),
+                                                   "Sentetik kişisel metin", None, "plan")
+                        modeller = [i["govde"]["model"] for i in self.s.istekler]
+                        self.assertEqual(modeller, ["yerel-hizli"] * (2 if code == 429 else 1))
+                        self.assertFalse(sonuc["basarili"])
+                        self.assertFalse(sonuc["yedege_gecildi"])
+                        self.assertEqual(sonuc["limit"], code == 429)
+                        self.assertEqual(kayit.zincir(tur), ["litellm:yerel-hizli"])
 
     def test_429_tek_yeniden_deneme(self):
         self.s.hata_429 = 1

@@ -22,6 +22,7 @@ class SahteModelSunucusu:
         self.cevap = cevap
         self.hata_429 = hata_429                    # ilk N istek 429 döner
         self.hata_429_modeller = set(hata_429_modeller or [])  # bu takma adlar her zaman 429
+        self.hata_503_modeller = set()
         self.istekler = []
         sunucu = self
 
@@ -52,6 +53,8 @@ class SahteModelSunucusu:
                                               "done": True})
                 if not self.path.endswith("/chat/completions"):
                     return self._gonder(404, {"error": "yok"})
+                if model in sunucu.hata_503_modeller:
+                    return self._gonder(503, {"error": {"message": "model kapalı"}})
                 if sunucu.hata_429 > 0 or model in sunucu.hata_429_modeller:
                     sunucu.hata_429 = max(0, sunucu.hata_429 - 1)
                     return self._gonder(429, {"error": {"message": "rate limit exceeded"}}, {"Retry-After": "0"})

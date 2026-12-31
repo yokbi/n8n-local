@@ -11,13 +11,15 @@ iş kuyruğu, fiş fotoğrafı, MCP kapısı, nabız) + orkestratör: LiteLLM (`
 (claude/codex/antigravity/opencode), `araclar/ajan-kuyrugu.py`, `araclar/otopilot.py`. Beyin: llm deposundaki yerelai/Ollama.
 
 ## Durum (2026-12-31)
+- YerelAI geçişi, aşama 2 tamamlandı. Varsayılan `ozet` ve `magaza` zincirleri yalnız `yerel-hizli` kullanıyor.
+  429 ve 503 denemelerinde sahte sunucuya farklı bir model isteği gelmedi. `--ajan` bu seçimi değiştirir.
 - **31 workflow gerçek n8n 2.35.3'te çalıştırıldı** (`testler/canli_deneme.py`, ölçülen 56–87 sn): dışa kapalı ağ, sahte servisler,
   625/625 düğüm. Bulunan ve düzeltilenler: Code düğümlerinde saat 3 saat geri (compose → `n8n_node`), 08 yayınlanamıyordu,
   Telegram kesintisinde bildirim kaybı (09, 14, 16–18, 22–25, 27), 17'de HTML sayfada yanlış "kapalı", 06'da her gün aynı mail,
   19 boş kasada hata, 11'de bildirim seli. **Düzeltilenlerin asıl n8n'e yeniden içe aktarılması gerekir.**
 - Fiş okuma gerçek yerel modelle (`hizli`) 4 uydurma görüntüde denendi; gerçek fişle denenmedi.
 - Hâlâ denenmedi: gerçek Telegram, Gmail, Takvim, GitHub, Sentry hesapları; Claude Code / Open WebUI'den gerçek MCP bağlantısı.
-- Testler: `kod-testleri.js` **343/343** · `ajan_testleri.py` **40 OK** · `otopilot_testleri.py` **20 OK**.
+- Testler: `kod-testleri.js` **343/343** · `ajan_testleri.py` **41 OK** · `otopilot_testleri.py` **20 OK**.
 - 2026-12-23, Windows + RTX 5080: gerçek LiteLLM→Ollama (`yerel-hizli`) ve n8n kapsayıcısı→`host.docker.internal:8790/v1/komut` doğrulandı.
   Köprü için llm tarafında ajan + politika (8791) + denetim (8792) birlikte açık olmalı. 22–27 içe aktarıldı, pasif.
 - Gerçek n8n 2.35.3 + sahte Ollama ile 27/28 uçtan uca denendi. **Gerçek** Telegram ve Codex/Antigravity/OpenCode

@@ -1440,12 +1440,17 @@ içindedir; sırayı kod değiştirmeden oradan değiştirebilirsiniz.
 
 | Tür | İlk ajan → yedekler | Son kontrol |
 |---|---|---|
-| `ozet` | LiteLLM `yerel-hizli` → `gemini-hizli` | yok |
+| `ozet` | Yalnız LiteLLM `yerel-hizli` | yok |
 | `kucuk-kod` | OpenCode (`nvidia-kod`) → Codex CLI → Antigravity CLI | test + inceleme |
 | `kod` | Claude Code → Codex CLI → Antigravity CLI | test + inceleme |
 | `plan` | Claude Code (plan modu) → Antigravity CLI | yok |
 | `arastirma` | Antigravity CLI → Claude Code (plan modu) | yok |
-| `magaza` | LiteLLM `yerel-hizli` → `gemini-hizli` | her zaman sizin onayınız (yalnızca taslak) |
+| `magaza` | Yalnız LiteLLM `yerel-hizli` | her zaman sizin onayınız (yalnızca taslak) |
+
+Varsayılan `ozet` ve `magaza` işleri Gemini'ye geçmez. 429 yanıtında aynı yerel model bir kez daha
+denenir. Sınır sürüyorsa iş sıraya döner. LiteLLM'e bağlanılamazsa istemci doğrudan yerel Ollama'yı
+deneyebilir. Diğer model hatalarında görev başarısız olur. `--ajan` seçeneği tüm kuyruk için bu
+yönlendirmeyi değiştirir. Kişisel işler içeren kuyrukta bir bulut ajanını zorlamayın.
 
 Tür yoksa `local-files/turler.json` anahtar kelime kuralları denenir, o da
 tutmazsa (ya da tür geçersizse) `kod` sayılır. Abonelik ajanları (Claude

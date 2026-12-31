@@ -87,7 +87,7 @@
 
   "yonlendirme": {
     "ozet": {
-      "zincir": ["litellm:yerel-hizli", "litellm:gemini-hizli"],
+      "zincir": ["litellm:yerel-hizli"],
       "yazar": false, "inceleme": false,
       "sistem": "Kısa ve maddeli Türkçe özet yaz. Uydurma; metinde olmayanı ekleme."
     },
@@ -108,7 +108,7 @@
       "yazar": false, "inceleme": false
     },
     "magaza": {
-      "zincir": ["litellm:yerel-hizli", "litellm:gemini-hizli"],
+      "zincir": ["litellm:yerel-hizli"],
       "yazar": false, "inceleme": false, "taslak": true,
       "sistem": "Mağaza yorumu cevabı ya da sürüm notu TASLAĞI yaz. Kibar, kısa, Türkçe. Hiçbir şeyi yayınlama; bu yalnızca taslak, kullanıcı onaylayacak."
     }
