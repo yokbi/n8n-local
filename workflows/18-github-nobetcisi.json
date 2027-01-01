@@ -257,7 +257,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Dosyaya yalnızca durum kaydı yazılır (görülen anahtarlar + son görüntü).\nconst j = $input.first().json;\nif (!j.yazilsin) return [];\nreturn [{ json: { gorulen: j.gorulen, ozet: j.ozet, sonCalisma: j.sonCalisma } }];"
+        "jsCode": "// Bildirim gönderilemediyse dosya yazılmaz: aynı bildirim sonraki turda yeniden denenir.\n// (400: Telegram mesajın kendisini reddetti; yeniden denemek işe yaramaz, durum yazılır.)\nlet _yanitlar = [];\ntry { _yanitlar = $('GitHub Uyarısını Telegrama Gönder').all(); } catch (e) { /* Telegram dalı bu turda çalışmadı */ }\nconst _hata = _yanitlar.map((x) => x.json && x.json.error).filter(Boolean).map((h) => String(h.message || h))\n  .find((m) => !/^400\\b/.test(m));\nif (_hata) throw new Error('Bildirim gönderilemedi; sonraki turda yeniden denenecek → ' + _hata.slice(0, 200));\n\n// Dosyaya yalnızca durum kaydı yazılır (görülen anahtarlar + son görüntü).\nconst j = $input.first().json;\nif (!j.yazilsin) return [];\nreturn [{ json: { gorulen: j.gorulen, ozet: j.ozet, sonCalisma: j.sonCalisma } }];"
       },
       "id": "4cb819d4-ffe9-4a24-b775-f3dd5941613c",
       "name": "GitHub Durum Gövdesi",

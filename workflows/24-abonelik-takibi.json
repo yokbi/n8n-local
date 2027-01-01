@@ -374,7 +374,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Hatırlatılan ödeme tarihleri işaretlenir: aynı ödeme için ikinci kez yazılmaz.\nconst j = $input.first().json;\nif (!j.yazilsin) return [];\nreturn [{ json: j.govde }];"
+        "jsCode": "// Bildirim gönderilemediyse dosya yazılmaz: aynı bildirim sonraki turda yeniden denenir.\n// (400: Telegram mesajın kendisini reddetti; yeniden denemek işe yaramaz, durum yazılır.)\nlet _yanitlar = [];\ntry { _yanitlar = $('Ödeme Hatırlatmasını Telegrama Gönder').all(); } catch (e) { /* Telegram dalı bu turda çalışmadı */ }\nconst _hata = _yanitlar.map((x) => x.json && x.json.error).filter(Boolean).map((h) => String(h.message || h))\n  .find((m) => !/^400\\b/.test(m));\nif (_hata) throw new Error('Bildirim gönderilemedi; sonraki turda yeniden denenecek → ' + _hata.slice(0, 200));\n\n// Hatırlatılan ödeme tarihleri işaretlenir: aynı ödeme için ikinci kez yazılmaz.\nconst j = $input.first().json;\nif (!j.yazilsin) return [];\nreturn [{ json: j.govde }];"
       },
       "id": "d287c5ec-4ec1-510c-a0c0-ba04b91aa825",
       "name": "Abonelik Gövdesi (Sabah)",

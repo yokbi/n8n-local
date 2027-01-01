@@ -20,7 +20,7 @@
 // n8n Code düğümü ortamının küçük bir taklidi: $(), $input, $env.
 const fs = require('fs');
 
-function calistir(kod, { dugumler = {}, girdi = [], env = {} } = {}) {
+function calistir(kod, { dugumler = {}, girdi = [], env = {}, ikili = undefined } = {}) {
   const it = (a) => a.map((j) => ({ json: j, binary: undefined }));
   const $ = (ad) => {
     if (!(ad in dugumler)) throw new Error('Düğüm çalışmadı: ' + ad);
@@ -28,6 +28,7 @@ function calistir(kod, { dugumler = {}, girdi = [], env = {} } = {}) {
     return { first: () => arr[0], all: () => arr, item: arr[0] };
   };
   const arr = it(girdi);
+  if (ikili && arr[0]) arr[0].binary = ikili; // gelen dosya (yalnızca ilk öğede)
   const $input = { first: () => arr[0], all: () => arr, last: () => arr[arr.length - 1] };
   const f = new Function('$', '$input', '$env', '"use strict";' + kod);
   return f($, $input, env);
@@ -2171,7 +2172,7 @@ console.log('05 — /ajanlar, /pr, /incele, /y (yerelai)');
       esit(r.yanitlar.length + r.yerelaiIstekleri.length + r.kuyrukIstekleri.length, 0, k);
     }
   });
-  dene('yapı: ajan-durum okuma zinciri ve yerelai dalı bağlı; yeni İlet (executeWorkflow) düğümü yok', () => {
+  dene('yapı: ajan-durum okuma zinciri ve yerelai dalı bağlı (HTTP ile; İlet düğümü değil)', () => {
     const c = d05.connections;
     esit(c['Otopilot Durumunu Çıkar (Bot)'].main[0][0].node, 'Ajan Durumunu Oku (Bot)');
     esit(c['Ajan Durumunu Oku (Bot)'].main[0][0].node, 'Ajan Durumunu Çıkar (Bot)');
@@ -2181,7 +2182,7 @@ console.log('05 — /ajanlar, /pr, /incele, /y (yerelai)');
     esit(c['Yerelai Cevabını Hazırla'].main[0][0].node, 'Yerelai Cevabını Gönder');
     const oku = d05.nodes.find((n) => n.name === 'Ajan Durumunu Oku (Bot)');
     esit(oku.alwaysOutputData, true); esit(oku.onError, 'continueRegularOutput'); esit(oku.parameters.fileSelector, '/files/ajan-durum.json');
-    esit(d05.nodes.filter((n) => n.type === 'n8n-nodes-base.executeWorkflow').length, 14, 'yeni İlet düğümü eklenmemeli');
+    esit(d05.nodes.filter((n) => n.type === 'n8n-nodes-base.executeWorkflow').length, 15, 'İlet düğümü sayısı (12–13, 17–29) README §13.6 tablosuyla aynı olmalı');
     const ids = d05.nodes.map((n) => n.id);
     esit(new Set(ids).size, ids.length, 'tekrarlanan düğüm id');
     const d28 = wf('28-is-kuyrugu.json');
@@ -2432,6 +2433,169 @@ console.log("22–26 — Telegram'sız kullanım (mail yedeği)");
   });
 }
 
+// ═══ 05 → 29 — fiş fotoğrafı ═══
+console.log('29 — Fiş fotoğrafından harcama');
+{
+  const kod05 = kodu(wf('05-telegram-botu.json'), 'Komutları İşle');
+  const bot = (message, env = {}) => {
+    const d = { 'Yeni Mesajları Getir': [{ ok: true, result: [{ update_id: 7, message: { chat: { id: 42 }, ...message } }] }] };
+    for (const [a, b] of [['Görev Dosyasını Oku (Bot)', 'Görevleri Çıkar (Bot)'], ['Harcamaları Oku (Bot)', 'Harcamaları Çıkar (Bot)'],
+      ['Notları Oku (Bot)', 'Notları Çıkar (Bot)'], ['Fiyat Listesini Oku (Bot)', 'Fiyatları Çıkar (Bot)'], ['Offset Dosyasını Oku', 'Offseti Çıkar'],
+      ['Otopilot Komutlarını Oku (Bot)', 'Otopilot Komutlarını Çıkar (Bot)'], ['Otopilot Durumunu Oku (Bot)', 'Otopilot Durumunu Çıkar (Bot)'],
+      ['Ajan Durumunu Oku (Bot)', 'Ajan Durumunu Çıkar (Bot)']]) { d[a] = [{}]; d[b] = [{}]; }
+    return calistir(kod05, { dugumler: d, girdi: [{}], env })[0].json;
+  };
+  dene('bot: fotoğrafın en büyük boyu 29\'a gider, görev/harcama yazılmaz', () => {
+    const r = bot({ photo: [{ file_id: 'kucuk' }, { file_id: 'buyuk', file_size: 200000 }], caption: '/sil 1' });
+    esit(JSON.stringify(r.fisIstekleri), '[{"chat_id":42,"dosya_id":"buyuk"}]');
+    esit(r.gorevYazilsin || r.harcamaYazilsin, false); esit(r.yanitlar.length, 1);
+  });
+  dene('bot: dosya olarak gönderilen resim de okunur; PDF ve 10 MB üstü okunmaz', () => {
+    esit(bot({ document: { file_id: 'd', mime_type: 'image/png' } }).fisIstekleri.length, 1);
+    esit(bot({ document: { file_id: 'd', mime_type: 'application/pdf' } }).fisIstekleri.length, 0);
+    const r = bot({ photo: [{ file_id: 'x', file_size: 11e6 }] });
+    esit(r.fisIstekleri.length, 0); if (!r.yanitlar[0].text.includes('10 MB')) throw new Error(r.yanitlar[0].text);
+  });
+  dene('bot: yabancı sohbetin fotoğrafı yok sayılır; /fis komutu iletilir', () => {
+    esit(bot({ photo: [{ file_id: 'x' }] }, { TELEGRAM_CHAT_ID: '7' }).fisIstekleri.length, 0);
+    esit(JSON.stringify(bot({ text: '/fis onay 3' }).fisIstekleri), '[{"chat_id":42,"metin":"onay 3"}]');
+  });
+
+  const d29 = wf('29-fis-fotografi.json');
+  const al = (j, env = {}, ikili) => calistir(kodu(d29, 'İsteği Al (Fiş)'), { girdi: [j], env, ikili })[0];
+  dene('istek: webhook anahtarı yanlışsa fotoğraf bile işlenmez', () => {
+    const env = { WEBHOOK_ANAHTARI: 'k' };
+    const r = al({ headers: {}, body: {} }, env, { foto: { mimeType: 'image/jpeg' } });
+    esit(r.json.islem, 'yetkisiz'); esit(r.json.kaynak, 'komut'); esit(r.binary, undefined);
+    esit(al({ headers: { 'x-webhook-anahtari': 'k' }, body: {} }, env, { foto: { mimeType: 'image/jpeg' } }).json.kaynak, 'dosya');
+  });
+  dene('istek: PDF reddedilir; webhook gövdesi Telegram dosyası ya da sohbet seçemez', () => {
+    esit(al({ headers: {}, body: {} }, {}, { f: { mimeType: 'application/pdf' } }).json.islem, 'turyanlis');
+    const r = al({ headers: {}, body: { dosya_id: 'x', chat_id: 999 } }).json;
+    esit(r.kaynak, 'komut'); esit(r.chat_id, '');
+  });
+
+  const isle = kodu(d29, 'Fişi İşle');
+  const calis = (istek, { fis, harcamalar = [], ai, hazir = { alindi: true } } = {}) => {
+    const d = { 'İsteği Al (Fiş)': [{ webhooktan: false, chat_id: '42', arg: '', ...istek }],
+      'Fişleri Oku': [{}], 'Fişleri Çıkar': [fis ? { data: fis } : { error: { message: "no binary file 'data'" } }],
+      'Harcamaları Oku (Fiş)': [{}], 'Harcamaları Çıkar (Fiş)': [{ data: { harcamalar } }] };
+    if (istek.islem === 'oku') {
+      d['Modele Hazırla (Fiş)'] = [hazir];
+      if (hazir.alindi) d['Fişi Modele Okut'] = [ai && ai.error ? ai : { message: { content: typeof ai === 'string' ? ai : JSON.stringify(ai) } }];
+    }
+    return calistir(isle, { dugumler: d, girdi: [{}] })[0].json;
+  };
+  const okunan = { fis_mi: true, satici: 'Migros', tarih: '30.12.2026', toplam: '1.250,50', para_birimi: 'TL', kategori: 'Market', kalemler: ['ekmek', 'süt'] };
+  const oku = (x = {}, ek = {}) => sabitZaman('2026-12-31T10:00:00', () => calis({ islem: 'oku' }, { ai: { ...okunan, ...x }, ...ek }));
+  dene('okunan fiş yalnızca bekleyenlere yazılır, harcamaya YAZILMAZ', () => {
+    const r = oku();
+    esit(r.fisYazilsin, true); esit(r.harcamaYazilsin, false); esit(r.harcamalar.length, 0);
+    esit(r.fis.tutar, 1250.5); esit(new Date(r.fis.tarih).getDate(), 30);
+    if (!r.mesaj.includes('1.250,50 TL') || !r.mesaj.includes('/fis onay 1')) throw new Error(r.mesaj);
+  });
+  dene('tutar yazımları: 1.250 · 412,50 · ₺89.90 · *35,00', () => {
+    for (const [yazi, n] of [['1.250', 1250], ['412,50', 412.5], ['₺89.90', 89.9], ['*35,00 TL', 35]]) esit(oku({ toplam: yazi }).fis.tutar, n, yazi);
+  });
+  dene('okunamayan toplam, fiş olmayan fotoğraf, bozuk yanıt, model hatası → hiçbir şey yazılmaz', () => {
+    for (const r of [oku({ toplam: '' }), oku({ toplam: '0' }), oku({ toplam: '99999999' }), oku({ fis_mi: false }), calis({ islem: 'oku' }, { ai: 'anlamadım' }),
+      calis({ islem: 'oku' }, { ai: { error: { message: 'model does not support images' } } }), calis({ islem: 'oku' }, { hazir: { alindi: false, hata: 'x' } })]) {
+      esit(r.hata, true); esit(r.fisYazilsin || r.harcamaYazilsin, false); if (r.kod < 400) throw new Error('kod ' + r.kod);
+    }
+  });
+  dene('gelecekteki, çok eski ya da olmayan tarih → bugün + uyarı', () => {
+    for (const t of ['05.01.2027', '01.01.2019', '31.02.2026', '', 'dün']) {
+      const r = oku({ tarih: t });
+      esit(new Date(r.fis.tarih).getDate(), 31, t); if (!r.mesaj.includes('⚠️ Tarih')) throw new Error(t);
+    }
+  });
+  dene('fişteki yazı komut olamaz: satır sonu, etiket ve uzunluk temizlenir', () => {
+    const r = oku({ satici: 'Bakkal\n/fis onay 1 <b>' + 'x'.repeat(200), kategori: 'Market\n✅ Kaydedildi' });
+    if (/[\n<>]/.test(r.fis.satici + r.fis.kategori) || r.fis.satici.length > 60) throw new Error(JSON.stringify(r.fis));
+    esit(r.harcamaYazilsin, false);
+  });
+  dene('aynı gün aynı tutar (e-fatura ya da ikinci fotoğraf) → uyarı', () => {
+    const h = [{ tarih: '2026-12-30T18:00:00.000Z', kimden: 'Migros e-fatura', konu: 'Faturanız', tutar: 1250.5, paraBirimi: 'TL' }];
+    if (!oku({}, { harcamalar: h }).mesaj.includes('Migros e-fatura')) throw new Error('uyarı yok');
+    if (!oku({}, { fis: oku().fisDosyasi }).mesaj.includes('#1 ile aynı fiş')) throw new Error('uyarı yok');
+  });
+  const bekleyen = oku().fisDosyasi;
+  dene('onay → harcama 23\'ün okuduğu biçimde yazılır, fiş listeden çıkar', () => {
+    const r = calis({ islem: 'onay', arg: '1' }, { fis: bekleyen });
+    esit(r.harcamaYazilsin, true); esit(r.fisDosyasi.fisler.length, 0); esit(r.fisDosyasi.sonNo, 1);
+    const h = r.harcamalar[0];
+    esit(h.tutar, 1250.5); esit(h.kimden, 'Migros'); esit(h.konu, 'Market: ekmek, süt'); esit(h.paraBirimi, 'TL'); esit(h.fisNo, 1);
+  });
+  dene('yarıda kalmış onay: harcama zaten yazılmışsa ikinci kez eklenmez', () => {
+    const r = calis({ islem: 'onay', arg: '1' }, { fis: bekleyen, harcamalar: [{ fisNo: 1, tutar: 1250.5 }] });
+    esit(r.harcamaYazilsin, false); esit(r.harcamalar.length, 1); esit(r.fisYazilsin, true); esit(r.hata, false);
+  });
+  dene('numarasız onay yalnızca tek fiş varken geçer; yanlış ve anlamsız numara reddedilir', () => {
+    esit(calis({ islem: 'onay' }, { fis: bekleyen }).harcamaYazilsin, true);
+    const iki = { sonNo: 2, fisler: [bekleyen.fisler[0], { ...bekleyen.fisler[0], no: 2 }] };
+    for (const arg of ['', '9', 'hepsi']) { const r = calis({ islem: 'onay', arg }, { fis: iki }); esit(r.harcamaYazilsin || r.fisYazilsin, false, arg); esit(r.kod, 404); }
+    esit(calis({ islem: 'onay', arg: 'hepsi' }, { fis: bekleyen }).harcamaYazilsin, false);
+  });
+  dene('düzeltme tutarı değiştirir, onay yine beklenir; silme harcama yazmaz', () => {
+    const r = calis({ islem: 'duzelt', arg: '1 421,50 TL' }, { fis: bekleyen });
+    esit(r.fisDosyasi.fisler[0].tutar, 421.5); esit(r.harcamaYazilsin, false);
+    esit(calis({ islem: 'duzelt', arg: '1 abc' }, { fis: bekleyen }).fisYazilsin, false);
+    esit(calis({ islem: 'duzelt', arg: '99,90' }, { fis: bekleyen }).fis.tutar, 99.9);
+    const kt = calis({ islem: 'duzelt', arg: '1 AKARYAKIT' }, { fis: bekleyen }).fis; esit(kt.kategori, 'Akaryakıt'); esit(kt.tutar, 1250.5);
+    esit(oku({ kategori: 'Uydurma' }).fis.kategori, 'Diğer');
+    const s = calis({ islem: 'sil', arg: '1' }, { fis: bekleyen }); esit(s.fisDosyasi.fisler.length, 0); esit(s.harcamaYazilsin, false);
+  });
+  dene('fisler.json silinse de numara harcamadaki son fişin üstünden sürer', () => esit(oku({}, { harcamalar: [{ fisNo: 8, tutar: 1 }] }).fis.no, 9));
+  dene('bozuk dosya → durur, üzerine yazmaz', () => {
+    let atti = false;
+    try {
+      calistir(isle, { dugumler: { 'İsteği Al (Fiş)': [{ islem: 'liste', arg: '' }], 'Fişleri Oku': [{}], 'Fişleri Çıkar': [{ error: { message: 'Unexpected token' } }],
+        'Harcamaları Oku (Fiş)': [{}], 'Harcamaları Çıkar (Fiş)': [{ data: {} }] }, girdi: [{}] });
+    } catch (e) { atti = /fisler\.json okunamadı/.test(e.message); }
+    if (!atti) throw new Error('durmadı');
+  });
+}
+
+// ═══ 30 — MCP kapısı ═══
+console.log('30 — MCP kapısı');
+{
+  const d30 = wf('30-mcp-kapisi.json');
+  const araclar = d30.nodes.filter((n) => n.type.endsWith('.httpRequestTool'));
+  const EKLEYEN = ['gorev_ekle', 'not_ekle'];
+  dene('kapı anahtarsız açılmaz', () => esit(d30.nodes.find((n) => n.type.endsWith('.mcpTrigger')).parameters.authentication, 'bearerAuth'));
+  dene('her araç bağlı, yalnızca bu n8n\'e gider ve açıklaması var', () => {
+    esit(araclar.length, 12);
+    for (const a of araclar) {
+      if (!/^http:\/\/localhost:5678\/webhook\/[a-z]+$/.test(a.parameters.url)) throw new Error(a.name + ' → ' + a.parameters.url);
+      if (!(a.parameters.toolDescription || '').length) throw new Error(a.name + ': açıklama yok');
+      esit(d30.connections[a.name].ai_tool[0][0].node, 'Yerel Araçlar (MCP)');
+    }
+  });
+  dene('modelin doldurduğu alan yalnızca ekleyen iki araçta; işlem adı hep sabit', () => {
+    for (const a of araclar) {
+      const g = a.parameters.jsonBody || '';
+      if (g.includes('$fromAI') !== EKLEYEN.includes(a.name)) throw new Error(a.name + ': ' + g);
+      if (/islem:\s*\$fromAI/.test(g) || JSON.stringify(a.parameters.url).includes('$fromAI')) throw new Error(a.name + ': işlemi model seçiyor');
+      if (!EKLEYEN.includes(a.name) && a.parameters.method === 'POST' && !g.includes("'liste'")) throw new Error(a.name + ': okuma dışı işlem');
+    }
+  });
+}
+
+// ═══ 31 — Nabız ═══
+console.log('31 — Nabız');
+{
+  const d31 = wf('31-nabiz.json');
+  const kod = kodu(d31, 'Nabzı Hazırla');
+  dene('anahtar yoksa hiçbir yere istek gitmez', () => esit(calistir(kod, { girdi: [{}], env: {} }).length, 0));
+  dene('imza yerelai\'nin beklediği sırada: zaman.numara.gövde', () => {
+    const r = sabitZaman('2026-12-31T10:00:00Z', () => calistir(kod, { girdi: [{}], env: { YERELAI_NABIZ_ANAHTARI: 'yk1.x' } }))[0].json;
+    esit(r.zaman, '1798711200'); esit(r.govde, '{"proje":"n8n","tur":"nabiz","aralik_sn":600}');
+    const imza = d31.nodes.find((n) => n.name === 'İmzala (Nabız)').parameters;
+    esit(imza.value, "={{ $json.zaman + '.' + $json.numara + '.' + $json.govde }}"); esit(imza.type, 'SHA256');
+    esit(d31.nodes.find((n) => n.name.startsWith("Yerelai'ye")).parameters.body, '={{ $json.govde }}', 'imzalanan gövde aynen gitmeli');
+  });
+}
+
 // ═══ Yapı — tüm workflow dosyaları ═══
 // Code düğümü dışındaki hataları yakalar: bozuk konum, dosya yolu yerine sayı
 // yazılmış okuma düğümü (ifade "=" ile başlarsa serbest), var olmayan düğüme giden bağlantı, tekrarlanan ad.
@@ -2455,7 +2619,7 @@ for (const dosya of fs.readdirSync('workflows').filter((f) => f.endsWith('.json'
     }
     for (const [kaynak, c] of Object.entries(d.connections || {})) {
       if (!adlar.has(kaynak)) throw new Error('bağlantı kaynağı yok: ' + kaynak);
-      for (const cikis of c.main || []) for (const h of cikis || []) {
+      for (const cikis of Object.values(c).flat()) for (const h of cikis || []) {
         if (!adlar.has(h.node)) throw new Error('bağlantı hedefi yok: ' + kaynak + ' → ' + h.node);
       }
     }

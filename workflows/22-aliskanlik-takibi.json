@@ -374,7 +374,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Hatırlatma gittiyse günü işaretle: aynı gün ikinci kez gönderilmez.\nconst j = $input.first().json;\nif (!j.yazilsin) return [];\nreturn [{ json: j.govde }];"
+        "jsCode": "// Bildirim gönderilemediyse dosya yazılmaz: aynı bildirim sonraki turda yeniden denenir.\n// (400: Telegram mesajın kendisini reddetti; yeniden denemek işe yaramaz, durum yazılır.)\nlet _yanitlar = [];\ntry { _yanitlar = $('Hatırlatmayı Telegrama Gönder (Alışkanlık)').all(); } catch (e) { /* Telegram dalı bu turda çalışmadı */ }\nconst _hata = _yanitlar.map((x) => x.json && x.json.error).filter(Boolean).map((h) => String(h.message || h))\n  .find((m) => !/^400\\b/.test(m));\nif (_hata) throw new Error('Bildirim gönderilemedi; sonraki turda yeniden denenecek → ' + _hata.slice(0, 200));\n\n// Hatırlatma gittiyse günü işaretle: aynı gün ikinci kez gönderilmez.\nconst j = $input.first().json;\nif (!j.yazilsin) return [];\nreturn [{ json: j.govde }];"
       },
       "id": "1322268b-f457-5424-8720-d2bec49cab22",
       "name": "Alışkanlık Gövdesi (Akşam)",

@@ -26,23 +26,14 @@ güncellenmez.
 
 ---
 
-## N2 🟡 Hiçbir workflow uçtan uca çalıştırılarak doğrulanmadı
+## N2 🟡 Workflow'lar gerçek hesaplarla denenmedi
 
-**Durum.** Docker bu ortamda çalışmadığı için n8n hiç başlatılmadı. 21
-workflow'un JSON'u ayrıştırıldı ve Code düğümlerinin mantığı 195 testle
-denendi (`node testler/kod-testleri.js` — hepsi geçiyor), ama **hiçbir
-workflow gerçekten çalıştırılmadı**: e-posta gönderilmedi, Telegram'a mesaj
-düşmedi, hiçbir sayfa indirilmedi.
+**Durum (2026-12-31).** 31 workflow'un tamamı geçici bir n8n 2.35.3'te, gerçek
+tetikleyicileriyle çalıştırıldı (`python testler/canli_deneme.py`, 625/625 düğüm).
+Dış servislerin hepsi **sahteydi**: gerçek Gmail, Takvim, Telegram, GitHub ve Sentry
+hesaplarıyla, gerçek web sayfalarıyla hiçbir deneme yapılmadı. Aşağıdaki liste bunun için.
 
-Testlerin kapsadığı şeyler: bozuk dosyada durma, dosya yokken boş listeyle
-devam etme, Ollama kapalıyken veri kaybetmeme, aynı haberi iki kez
-göndermeme, ilk çalıştırmada sessiz kalma, `/ai` ve `/oku` komutlarının
-mevcut görev davranışını bozmaması.
-
-Testlerin **kapsamadığı** şeyler: gerçek HTTP istekleri, IMAP/SMTP, Telegram
-API'si, zamanlayıcılar, n8n'in kendi düğüm davranışları.
-
-**Yarın denenecekler (öncelik sırasıyla):**
+**Gerçek hesapla denenecekler (öncelik sırasıyla):**
 
 - [ ] **Panel açılıyor mu** — `http://localhost:5678` (en temel kontrol)
 - [ ] **Workflow 03 (görev takibi)** — webhook'a bir görev POST edip listeleyin.
@@ -161,32 +152,39 @@ ekleyin:
 
 | Workflow | Denendi mi | Tarih | Not |
 |---|---|---|---|
-| 01 Anlık mail uyarısı | ⬜ | | |
-| 02 Günlük mail özeti | ⬜ | | |
-| 03 Görev takibi | ⬜ | | |
-| 04 Yerel AI özet | ⬜ | | |
-| 05 Telegram botu | ⬜ | | |
-| 06 Fiyat takibi | ⬜ | | |
-| 07 Fatura/harcama | ⬜ | | |
-| 08 Takvim özeti | ⬜ | | |
-| 09 Not ve hatırlatma | ⬜ | | |
-| 10 Günaydın brifingi | ⬜ | | |
-| 11 Hata nöbetçisi | ⬜ | | |
-| 12 Yerel AI sohbet | ⬜ | | |
-| 13 Link özetleyici | ⬜ | | |
-| 14 RSS haber özeti | ⬜ | | |
-| 15 Otomatik yedekleme | ⬜ | | |
-| 16 Sayfa takibi | ⬜ | | |
-| 17 Servis nöbetçisi | ⬜ | | |
-| 18 GitHub nöbetçisi | ⬜ | | |
-| 19 Kod parçacığı kasası | ⬜ | | |
-| 20 Geliştirici araç kutusu | ⬜ | | |
-| 21 Webhook yakalayıcı | ⬜ | | |
-| 22 Alışkanlık takibi | ⬜ | | |
-| 23 Bütçe nöbetçisi | ⬜ | | |
-| 24 Abonelik ve ödemeler | ⬜ | | |
-| 25 Önemli tarihler | ⬜ | | |
-| 26 Haftalık rapor | ⬜ | | |
+| 01 Anlık mail uyarısı | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 02 Günlük mail özeti | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 03 Görev takibi | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 04 Yerel AI özet | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 05 Telegram botu | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 06 Fiyat takibi | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 07 Fatura/harcama | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 08 Takvim özeti | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 09 Not ve hatırlatma | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 10 Günaydın brifingi | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 11 Hata nöbetçisi | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 12 Yerel AI sohbet | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 13 Link özetleyici | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 14 RSS haber özeti | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 15 Otomatik yedekleme | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 16 Sayfa takibi | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 17 Servis nöbetçisi | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 18 GitHub nöbetçisi | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 19 Kod parçacığı kasası | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 20 Geliştirici araç kutusu | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 21 Webhook yakalayıcı | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 22 Alışkanlık takibi | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 23 Bütçe nöbetçisi | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 24 Abonelik ve ödemeler | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 25 Önemli tarihler | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 26 Haftalık rapor | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 27 Canlı hata analisti | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 28 İş kuyruğu | 🧪 | 2026-12-31 | geçici n8n, sahte servis |
+| 29 Fiş fotoğrafı | 🧪 | 2026-12-31 | geçici n8n; okuma gerçek modelle, uydurma fişle |
+| 30 MCP kapısı | 🧪 | 2026-12-31 | geçici n8n, deneme istemcisi |
+| 31 Nabız | 🧪 | 2026-12-31 | geçici n8n; imza gerçek yerelai koduyla karşılaştırıldı |
+
+🧪 = geçici n8n'de sahte servislerle geçti. Gerçek hesapla denediğinizde ✅ yapın.
 
 Altı ay sonra "bu çalışıyor muydu?" diye düşünmemek için.
 

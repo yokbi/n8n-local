@@ -14,6 +14,9 @@ Günlük hayat için **kişisel takip paketi** (workflow 22–26): alışkanlık
 serileri, aylık bütçe limiti, abonelik/ödeme hatırlatıcısı, doğum günü ve
 yıl dönümleri, Pazar akşamı haftalık rapor — §14.
 
+Yerel yapay zekâyla **fiş fotoğrafından harcama**, sohbetten kullanım (**MCP**) ve
+n8n durursa haber veren **nabız** (workflow 29–31) — §23.
+
 > Bu repo tek başına çalışır: klonlayın, `.env` oluşturun, `docker compose up -d` deyin.
 >
 > 🚀 **Hızlı başlangıç:** Windows'ta `run-windows.bat`, Intel Mac'te
@@ -53,6 +56,7 @@ Panel yalnızca `127.0.0.1`'e bağlıdır: ağdaki başka cihazlar siz istemedik
 20. [Otopilot: issue'ları Claude'a sırayla yaptırma](#20-otopilot-issueları-claudea-sırayla-yaptırma)
 21. [Ajan çalıştırıcısı: iş kuyruğunu türe göre ajanlara dağıtma](#21-ajan-çalıştırıcısı-iş-kuyruğunu-türe-göre-ajanlara-dağıtma)
 22. [Canlı hatalar ve iş kuyruğu (workflow 27–28)](#22-canlı-hatalar-ve-iş-kuyruğu-workflow-2728)
+23. [Fiş fotoğrafı, MCP kapısı ve nabız (workflow 29–31)](#23-fiş-fotoğrafı-mcp-kapısı-ve-nabız-workflow-2931)
 
 ---
 
@@ -90,6 +94,12 @@ Panel yalnızca `127.0.0.1`'e bağlıdır: ağdaki başka cihazlar siz istemedik
 │  │ 24 Abonelik ve ödemeler — 09:30      │                            │
 │  │ 25 Önemli tarihler — 08:30           │                            │
 │  │ 26 Haftalık rapor — Pazar 20:00      │                            │
+│  │ ── hata, iş ve yapay zekâ ─────────  │                            │
+│  │ 27 Canlı hata analisti       ────────┼─────▶                      │
+│  │ 28 İş kuyruğu                ────────┼─────▶                      │
+│  │ 29 Fiş fotoğrafı → harcama   ────────┼─────▶                      │
+│  │ 30 MCP kapısı (sohbetten araç)       │                            │
+│  │ 31 Nabız → yerelai                   │                            │
 │  └──────┬──────────────────┬────────────┘                            │
 │         │                  │                                         │
 │   n8n_data volume    local-files/*.json (görev, fiyat, harcama, not) │
@@ -127,6 +137,11 @@ Panel yalnızca `127.0.0.1`'e bağlıdır: ağdaki başka cihazlar siz istemedik
 | `24-abonelik-takibi` | Her ay/her yıl tekrarlanan ödemeleri (Netflix, kira, alan adı) günü gelmeden hatırlatır, aylık yükü gösterir (`/abonelik`) | — veya SMTP (§14.3) |
 | `25-onemli-tarihler` | Doğum günü ve yıl dönümlerini her yıl 7 gün önce, 1 gün önce ve gününde hatırlatır; yaşı/yılı söyler (`/tarihler`) | — veya SMTP (§14.4) |
 | `26-haftalik-rapor` | Pazar 20:00'de haftanın özeti: görevler, harcama (geçen haftaya göre), bütçe, alışkanlıklar, önümüzdeki 7 gün (`/hafta`) | — veya SMTP (§14.5) |
+| `27-canli-hata-analisti` | Canlı projelerden gelen hataları birleştirir, yerel AI ile ön analiz yapıp bildirir (`/olaylar`) | — veya SMTP (§22.1) |
+| `28-is-kuyrugu` | Büyük işi maddelere böler, kodlama ajanlarına sırayla dağıtır (`/is`, `/kuyruk`) | — (§22.2) |
+| `29-fis-fotografi` | Bota gönderilen fiş fotoğrafını yerel görme modeli okur; onayınızla harcamaya yazar (`/fis`) | — (görme destekli Ollama modeli, §23.1) |
+| `30-mcp-kapisi` | Görev, not, bütçe ve raporları Claude Code / Open WebUI gibi sohbetlere araç olarak açar | Bearer Auth (§23.2) |
+| `31-nabiz` | 5 dakikada bir yerelai'ye "buradayım" der; n8n durursa yerelai haber verir | — (.env'e anahtar, §23.3) |
 
 Her workflow'un tuvalinde, kurulum adımlarını anlatan Türkçe **sarı not kutuları** vardır.
 
@@ -252,6 +267,20 @@ Bir Code düğümünü değiştirdikten sonra bunu çalıştırmak iyi bir alı�
 
 Otopilot çalıştırıcısı (§20) için: `python3 testler/otopilot_testleri.py` —
 sahte `gh` ve `claude` ile geçici git depolarında tam döngüyü dener (≈1 dk).
+
+### Bütün workflow'ları gerçek n8n'de denemek
+
+```bash
+python testler/canli_deneme.py          # hepsi, ≈1–1,5 dk (Docker gerekir)
+python testler/canli_deneme.py 05 27    # yalnız bu numaralar
+```
+
+Üç geçici n8n kurar, workflow'ları içe aktarıp yayınlar, gerçek tetikleyicilerinden
+çalıştırır ve sonucu (yanıt, dosya, Telegram mesajı, mail) denetler; sonunda hiç
+çalışmamış düğümleri listeler. Ağın dışarı çıkışı yoktur; Telegram, Gmail, GitHub,
+Ollama… hepsi sahtedir. Asıl n8n'inize, `.env`'e ve `local-files/`'a **dokunmaz**.
+Bir workflow'u değiştirdiğinizde ya da n8n sürümünü yükseltmeden önce çalıştırın
+(yeni sürümü denemek için betikteki `N8N` satırını değiştirin).
 
 ## 6. Görev API'sini başka uygulamalardan kullanma
 
@@ -460,7 +489,9 @@ Bir workflow bozulduğunda n8n varsayılan olarak **sessiz kalır** — sabah ö
 gelmez, siz de günlerce fark etmezsiniz. Bu workflow o boşluğu kapatır:
 herhangi bir workflow hata verdiğinde anında Telegram (yoksa mail) uyarısı
 gönderir, hatayı `local-files/hatalar.json` içine yazar (son 200 kayıt) ve aynı
-workflow gün içinde tekrar patlarsa *"🔁 Bugün 3. kez"* notunu ekler.
+workflow gün içinde tekrar patlarsa *"🔁 Bugün 3. kez"* notunu ekler. Aynı
+workflow'un aynı düğümü için en çok **saatte bir** bildirim gelir; 5 dakikada bir
+patlayan bir akış telefonunuzu boğmaz, hepsi yine dosyaya yazılır.
 
 **Bunu Active yapmak yetmez.** n8n'de her workflow kendi hata workflow'unu
 ayrıca seçer:
@@ -824,6 +855,7 @@ listesinden hedefini seçin:
 | *İstek Workflow'una İlet* | 21 — Webhook Yakalayıcı |
 | *Olay Workflow'una İlet (Bot)* | 27 — Canlı Hata Analisti |
 | *Kuyruk Workflow'una İlet (Bot)* | 28 — İş Kuyruğu |
+| *Fiş Workflow'una İlet* | 29 — Fiş Fotoğrafından Harcama |
 
 ⚠️ n8n 2.x'te hedefi **boş** bırakılan tek bir düğüm bile botun tamamını
 durdurur ("Parameter Workflow is required"). Kullanmayacağınız düğümleri sağ
@@ -1230,6 +1262,7 @@ makinenizde (şifreli) durur.
 | IMAP/SMTP "Invalid credentials" | Uygulama şifresini **boşluksuz** girin; normal Gmail şifresi çalışmaz; IMAP'in Gmail ayarlarından açık olduğundan emin olun. |
 | Gmail OAuth "access blocked / 403" | Consent screen'de kendinizi **Test users**'a eklemediniz. |
 | Zamanlama yanlış saatte çalışıyor | `.env` içindeki `GENERIC_TIMEZONE` doğru mu? Değiştirince `docker compose up -d` ile yeniden başlatın. |
+| Hatırlatma ya da "bugün" 3 saat kayık | n8n 2.x, Code düğümlerine saat dilimini iletmiyor. `docker-compose.yml`'deki `n8n_node` düzeltmesi gerekir: depoyu güncelleyip `docker compose up -d` deyin. Önceden kurulmuş hatırlatmalar kayık saatte kalır; silip yeniden kurun. |
 | Webhook 404 dönüyor | Workflow **Active** değil, ya da test modundayken üretim URL'sini çağırdınız (tersi de olur). |
 | Görev API'si "dosya bulunamadı" hatası | `cp local-files/gorevler.ornek.json local-files/gorevler.json` adımı atlanmış. |
 | Ollama isteği zaman aşımı | Model henüz iniyor olabilir: `docker logs -f ollama`. İlk yanıt model yüklenirken yavaştır. |
@@ -1407,12 +1440,17 @@ içindedir; sırayı kod değiştirmeden oradan değiştirebilirsiniz.
 
 | Tür | İlk ajan → yedekler | Son kontrol |
 |---|---|---|
-| `ozet` | LiteLLM `yerel-hizli` → `gemini-hizli` | yok |
+| `ozet` | Yalnız LiteLLM `yerel-hizli` | yok |
 | `kucuk-kod` | OpenCode (`nvidia-kod`) → Codex CLI → Antigravity CLI | test + inceleme |
 | `kod` | Claude Code → Codex CLI → Antigravity CLI | test + inceleme |
 | `plan` | Claude Code (plan modu) → Antigravity CLI | yok |
 | `arastirma` | Antigravity CLI → Claude Code (plan modu) | yok |
-| `magaza` | LiteLLM `yerel-hizli` → `gemini-hizli` | her zaman sizin onayınız (yalnızca taslak) |
+| `magaza` | Yalnız LiteLLM `yerel-hizli` | her zaman sizin onayınız (yalnızca taslak) |
+
+Varsayılan `ozet` ve `magaza` işleri Gemini'ye geçmez. 429 yanıtında aynı yerel model bir kez daha
+denenir. Sınır sürüyorsa iş sıraya döner. LiteLLM'e bağlanılamazsa istemci doğrudan yerel Ollama'yı
+deneyebilir. Diğer model hatalarında görev başarısız olur. `--ajan` seçeneği tüm kuyruk için bu
+yönlendirmeyi değiştirir. Kişisel işler içeren kuyrukta bir bulut ajanını zorlamayın.
 
 Tür yoksa `local-files/turler.json` anahtar kelime kuralları denenir, o da
 tutmazsa (ya da tür geçersizse) `kod` sayılır. Abonelik ajanları (Claude
@@ -1475,11 +1513,14 @@ yapabilirsiniz; `~/.config/opencode/opencode.json`:
   "models": {"nvidia-kod": {"name": "nvidia-kod"}}}}}
 ```
 
+NVIDIA hata verirse ya da sınırı dolarsa istek yerel `yerel-kod` modeline düşer, Gemini'ye geçmez.
+
 Antigravity CLI (`agy`) Gemini CLI'nin yerini aldı: Google hesabıyla abonelik
 modelleri (Gemini 4 Argon vb.) artık oradan kullanılır. Kurulum (Windows):
 `winget install --id Google.AntigravityCLI --scope user`, ilk `agy` çalıştırmasında
 Google girişi; modeller `agy models`. İstem stdin'den değil `-p`'nin değerinden
-gider. LiteLLM'deki `gemini-hizli` ise API anahtarıyla çalışır, bundan bağımsızdır.
+gider. LiteLLM'deki `gemini-hizli` ise API anahtarıyla çalışır, bundan bağımsızdır;
+yalnızca adıyla istenirse kullanılır.
 
 Codex, Antigravity ve OpenCode bayrakları `araclar/ajanlar.json`'da
 `"dogrula"` notuyla durur: kurulumdan sonra her birinde `--help` ile
@@ -1538,3 +1579,63 @@ Maddeleri bilgisayarınızdaki çalıştırıcı alır: §21 (`araclar/ajan-kuyr
 - 3 saattir sonuç bildirmeyen madde tekrar verilmez; plan durur.
 - Doğrudan API: `POST /webhook/kuyruk` gövdesinde `islem` (`liste`, `is`, `ekle`, `al`, `sonuc`,
   `devam`, `iptal`, `incele`, `pr`, `komutlar`, `pr_sonuc`); alanlar 28'in "Kurulum" not kutusunda.
+
+## 23. Fiş fotoğrafı, MCP kapısı ve nabız (workflow 29–31)
+
+### 23.1 Fiş fotoğrafından harcama (workflow 29)
+
+Bota fişin fotoğrafını gönderin. Yerel görme modeli satıcıyı, tarihi, toplamı ve
+kategoriyi okur, size kart olarak gösterir. **Siz onaylamadan harcama yazılmaz.**
+
+| Komut | Ne yapar |
+|---|---|
+| *(fotoğraf)* | Okur, `#3` numarasıyla onayınıza sunar |
+| `/fis onay 3` | `harcamalar.json`'a yazar; bütçe (23) ve haftalık rapor (26) görür |
+| `/fis duzelt 3 421,50` · `/fis duzelt 3 Akaryakıt` | Tutarı ya da kategoriyi düzeltir |
+| `/fis sil 3` · `/fis` | Vazgeçer · bekleyenleri listeler |
+
+Kurulum: 29'u içe aktarıp yayınlayın, yeniden içe aktardığınız 05'te **Fiş
+Workflow'una İlet** → 29 seçin. `OLLAMA_MODEL` görme desteklemiyorsa `.env`'e
+`FIS_MODEL` yazın (`ollama show <model>` çıktısında *vision* görünmeli).
+
+- Aynı gün aynı tutarda kayıt varsa ⚠️ ile söyler (ör. e-faturası da geldiyse).
+  Aynı fişi iki kez onaylasanız da bir kez yazılır.
+- Fişteki yazılar komut sayılmaz; tarih ve tutar ayrıca denetlenir. Yine de
+  onaylamadan önce toplamı fişle karşılaştırın: model yanlış okuyabilir.
+- Fotoğraf bilgisayarınızda işlenir ve başarılı çalışmada saklanmaz. (Telegram'dan
+  gönderirseniz fotoğraf Telegram'ın sunucularından geçer.)
+- Telegram'sız: `curl -F foto=@fis.jpg -H "x-webhook-anahtari: …" http://localhost:5678/webhook/fis`
+
+### 23.2 MCP kapısı: otomasyonlar sohbette araç (workflow 30)
+
+MCP destekleyen bir sohbet *"yarın 9'a süt almayı hatırlat"* ya da *"bu ay ne
+kaldı?"* dediğinizde bu n8n'deki akışları kullanır. 12 araç vardır: yalnız **görev**
+ve **not** ekler, kalan onu okur. Silme, onay ve iş başlatma aracı bilerek yoktur.
+
+1. *Yerel Araçlar (MCP)* düğümünde **Bearer Auth** credential'ı oluşturun (uzun,
+   rastgele değer). 03, 09, 23–29 yayında olmalı; sonra 30'u yayınlayın.
+2. Claude Code'u bağlamak için (anahtarı ortam değişkeninden okuyun, komuta yazmayın):
+
+```powershell
+claude mcp add --transport http yerel-araclar http://127.0.0.1:5678/mcp/yerel-araclar --header "Authorization: Bearer $env:N8N_MCP_ANAHTARI"
+```
+
+Open WebUI'de: *Yönetici → Ayarlar → Dış araçlar → MCP (Streamable HTTP)*; kapsayıcıdan
+adres `http://host.docker.internal:5678/mcp/yerel-araclar`.
+
+> ⚠️ Bağladığınız sohbet **bulutta** çalışıyorsa (Claude gibi), sorduğunuz bütçe ya da
+> notların yanıtı o hizmete gider. Yerelde kalsın isterseniz yerel modelle konuşun.
+
+### 23.3 Nabız: n8n durursa kim haber verecek? (workflow 31)
+
+n8n kapanırsa içindeki nöbetçiler de susar. İki koruma birbirini tamamlar; ikisi de
+llm deposundaki yerelai ajanının açık olmasını ister:
+
+| | Neyi yakalar | Kurulum |
+|---|---|---|
+| yerelai adres izleme | n8n **kapalı** | yerelai'de `olaylar.izleme` listesine `http://127.0.0.1:5678/healthz` ekleyin |
+| Nabız (31) | n8n açık ama **zamanlayıcıları takılmış** | `yerelai ajan proje-anahtari n8n` → `.env`: `YERELAI_NABIZ_ANAHTARI` → `docker compose up -d` → 31'i yayınlayın |
+
+Yaklaşık 20 dakika nabız gelmezse yerelai uyarır. Bilgisayar uykudan uyanınca ilk nabza
+kadar kısa bir ❌/✅ çifti gelebilir. Tersi için: `local-files/servisler.json`'a
+`http://host.docker.internal:8790/v1/saglik` eklerseniz workflow 17 de yerelai'yi izler.

@@ -455,7 +455,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Gönderilen eşikler işaretlenir: aynı eşik bu ay tekrar bildirilmez.\nconst j = $input.first().json;\nif (!j.yazilsin) return [];\nreturn [{ json: j.govde }];"
+        "jsCode": "// Bildirim gönderilemediyse dosya yazılmaz: aynı bildirim sonraki turda yeniden denenir.\n// (400: Telegram mesajın kendisini reddetti; yeniden denemek işe yaramaz, durum yazılır.)\nlet _yanitlar = [];\ntry { _yanitlar = $('Bütçe Uyarısını Telegrama Gönder').all(); } catch (e) { /* Telegram dalı bu turda çalışmadı */ }\nconst _hata = _yanitlar.map((x) => x.json && x.json.error).filter(Boolean).map((h) => String(h.message || h))\n  .find((m) => !/^400\\b/.test(m));\nif (_hata) throw new Error('Bildirim gönderilemedi; sonraki turda yeniden denenecek → ' + _hata.slice(0, 200));\n\n// Gönderilen eşikler işaretlenir: aynı eşik bu ay tekrar bildirilmez.\nconst j = $input.first().json;\nif (!j.yazilsin) return [];\nreturn [{ json: j.govde }];"
       },
       "id": "0411546e-b522-509f-9498-cc248c407411",
       "name": "Bütçe Gövdesi (Akşam)",

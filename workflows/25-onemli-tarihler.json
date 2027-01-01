@@ -374,7 +374,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Bildirilen tarihler işaretlenir: aynı gün ikinci kez yazılmaz.\nconst j = $input.first().json;\nif (!j.yazilsin) return [];\nreturn [{ json: j.govde }];"
+        "jsCode": "// Bildirim gönderilemediyse dosya yazılmaz: aynı bildirim sonraki turda yeniden denenir.\n// (400: Telegram mesajın kendisini reddetti; yeniden denemek işe yaramaz, durum yazılır.)\nlet _yanitlar = [];\ntry { _yanitlar = $('Tarih Hatırlatmasını Telegrama Gönder').all(); } catch (e) { /* Telegram dalı bu turda çalışmadı */ }\nconst _hata = _yanitlar.map((x) => x.json && x.json.error).filter(Boolean).map((h) => String(h.message || h))\n  .find((m) => !/^400\\b/.test(m));\nif (_hata) throw new Error('Bildirim gönderilemedi; sonraki turda yeniden denenecek → ' + _hata.slice(0, 200));\n\n// Bildirilen tarihler işaretlenir: aynı gün ikinci kez yazılmaz.\nconst j = $input.first().json;\nif (!j.yazilsin) return [];\nreturn [{ json: j.govde }];"
       },
       "id": "e1d4b1f4-a054-5bab-98d3-b5cb6b982897",
       "name": "Tarih Gövdesi (Sabah)",

@@ -35,7 +35,7 @@ Telegram ──▶ n8n (workflow 05, tek dinleyici)
                ├─ /oto <depo> ──▶ otopilot.py: `oto` etiketli issue'ları sırayla yapar, PR açar
                ├─ /yorumlar /magaza /github /brifing ──▶ yerelai POST /v1/komut (llm deposu)
                └─ canlı hatalar ──▶ 27 Canlı Hata Analisti (yerel AI birleştirir) ──▶ /olaykuyruk → 28
-LiteLLM (127.0.0.1:4000): yerel-hizli / yerel-kod (Ollama) → nvidia-kod / gemini-hizli yedek
+LiteLLM (127.0.0.1:4000): yerel-hizli / yerel-kod (Ollama) · nvidia-kod / gemini-hizli (hata olursa yerele düşer)
 ```
 
 Diğer 8 depo bu sisteme **hedef proje** olarak bağlanıyor (`--kok ~/projeler` altında klonlu olmaları yeterli);

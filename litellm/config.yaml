@@ -8,9 +8,9 @@
 # LiteLLM'in değeri başlarken ortam değişkeninden okumasıdır.
 #
 # Anahtarı boş olan sağlayıcı (NVIDIA_API_KEY / GEMINI_API_KEY) kurulumu bozmaz:
-# o modele giden istek kimlik hatası alır ve LiteLLM aşağıdaki yedek zincirinde
-# sıradaki modele geçer. Zincirin sonu her zaman yerel Ollama'dır, yani Ollama
-# tek başına çalışıyorsa her takma ad bir cevap üretir.
+# o modele giden istek kimlik hatası alır ve LiteLLM yerel yedeğe geçer. Yedekler
+# yalnızca yereldir: hata veren istek başka bir bulut sağlayıcısına gönderilmez.
+# Ollama tek başına çalışıyorsa her takma ad bir cevap üretir.
 #
 # Mevcut workflow'lar (04, 12, 13, 14, 27) Ollama'ya doğrudan gider; bu dosya
 # yalnızca yeni kodu (araclar/model_istemci.py, ajan çalıştırıcısı) etkiler.
@@ -37,7 +37,8 @@ model_list:
       # ortam değişkeninden okumazsa buraya doğrudan sayı yazın (rpm: 40).
       rpm: os.environ/NVIDIA_RPM
 
-  # Uzun metin özeti, yedek — Gemini API ücretsiz katmanı (Google AI Studio)
+  # Uzun metin özeti — Gemini API ücretsiz katmanı (Google AI Studio).
+  # Yalnızca adıyla istenirse kullanılır; hiçbir modelin yedeği değildir.
   - model_name: gemini-hizli
     litellm_params:
       model: os.environ/LITELLM_GEMINI_API_MODEL
@@ -45,9 +46,10 @@ model_list:
       rpm: os.environ/GEMINI_RPM
 
 litellm_settings:
-  # Bir model hata verirse (anahtar yok, limit, kapalı) sıradakine geçilir.
+  # Bir model hata verirse (anahtar yok, limit, kapalı) yerel modele geçilir.
+  # Buraya bulut modeli yazmayın: istek size sorulmadan o sağlayıcıya gider.
   fallbacks:
-    - nvidia-kod: ["gemini-hizli", "yerel-kod"]
+    - nvidia-kod: ["yerel-kod"]
     - gemini-hizli: ["yerel-hizli"]
   num_retries: 1
   request_timeout: 300

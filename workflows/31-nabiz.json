@@ -1,0 +1,205 @@
+{
+  "name": "31 — Nabız (Nöbetçinin Nöbetçisi)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 💓 Nabız — n8n durursa kim haber verecek?\n\nBuradaki nöbetçiler (11, 17…) n8n çalıştığı sürece uyarır. n8n'in kendisi\ndurursa ya da zamanlayıcıları takılırsa hepsi **sessizce** susar.\n\nBu workflow 5 dakikada bir yerelai'ye (llm deposu) imzalı bir \"buradayım\"\ngönderir. Yaklaşık 20 dakika ses çıkmazsa **yerelai** haber verir:\n*❌ n8n: 21 dakikadır nabız gelmiyor*; dönünce *✅*.\n\n### Kurulum\n1. llm deposunda: `yerelai ajan proje-anahtari n8n`\n2. Çıkan anahtarı `.env`'e yazın: `YERELAI_NABIZ_ANAHTARI=yk1.…`\n3. n8n'i `docker compose up -d` ile yeniden başlatın, workflow'u yayınlayın.\n\nAnahtar yoksa hiçbir şey yapmaz. yerelai kapalıysa çalışma hata verir ve\nhata nöbetçisi (11) en çok saatte bir haber verir: iki taraf birbirini izler.",
+        "width": 540,
+        "height": 640
+      },
+      "id": "f45948e1-5e3d-50cf-94b2-8045d568b47c",
+      "name": "Not 31",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -640,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/5 * * * *"
+            }
+          ]
+        }
+      },
+      "id": "88b18062-c785-59f0-8186-cbb82a44e9a4",
+      "name": "Her 5 Dakikada (Nabız)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b1d8f8f5-bd2a-533e-a93c-5b7da99cf256",
+      "name": "Elle Test Et (Nabız)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Anahtar yoksa boş döner, hiçbir yere istek gitmez.\n// yerelai, aralik_sn'nin iki katı + 1 dakika sessizlikte uyarır: 600 → ≈21 dakika.\nif (!String($env.YERELAI_NABIZ_ANAHTARI || '').trim()) return [];\nreturn [{ json: {\n  govde: JSON.stringify({ proje: 'n8n', tur: 'nabiz', aralik_sn: 600 }),\n  zaman: String(Math.floor(Date.now() / 1000)),\n} }];"
+      },
+      "id": "f993d59e-8ac5-5fe5-a960-ff9527b47476",
+      "name": "Nabzı Hazırla",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "action": "generate",
+        "dataPropertyName": "numara",
+        "encodingType": "hex",
+        "stringLength": 32
+      },
+      "id": "f4992e91-5128-55e6-9409-c74b31908446",
+      "name": "Tek Kullanımlık Numara",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        420,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.zaman + '.' + $json.numara + '.' + $json.govde }}",
+        "dataPropertyName": "imza",
+        "secret": "={{ $env.YERELAI_NABIZ_ANAHTARI.trim() }}",
+        "encoding": "hex"
+      },
+      "id": "216c471f-47d5-51ff-b099-ef1d36f70bf5",
+      "name": "İmzala (Nabız)",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 1,
+      "position": [
+        620,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ String($env.YERELAI_URL || 'http://host.docker.internal:8790').replace(/\\/+$/, '') + '/v1/olay' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $env.YERELAI_NABIZ_ANAHTARI.trim() }}"
+            },
+            {
+              "name": "X-Yerelai-Time",
+              "value": "={{ $json.zaman }}"
+            },
+            {
+              "name": "X-Yerelai-Id",
+              "value": "={{ $json.numara }}"
+            },
+            {
+              "name": "X-Yerelai-Signature",
+              "value": "={{ $json.imza }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.govde }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "ae838d0b-7bd8-5aac-8605-dc086d8f9492",
+      "name": "Yerelai'ye Gönder (Nabız)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        820,
+        80
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    }
+  ],
+  "connections": {
+    "Her 5 Dakikada (Nabız)": {
+      "main": [
+        [
+          {
+            "node": "Nabzı Hazırla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Elle Test Et (Nabız)": {
+      "main": [
+        [
+          {
+            "node": "Nabzı Hazırla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nabzı Hazırla": {
+      "main": [
+        [
+          {
+            "node": "Tek Kullanımlık Numara",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tek Kullanımlık Numara": {
+      "main": [
+        [
+          {
+            "node": "İmzala (Nabız)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "İmzala (Nabız)": {
+      "main": [
+        [
+          {
+            "node": "Yerelai'ye Gönder (Nabız)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none"
+  },
+  "pinData": {}
+}

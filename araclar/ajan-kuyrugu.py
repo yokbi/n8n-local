@@ -4,12 +4,12 @@
 Her madde yeni ve kısa bir oturumda yalnızca kendi kartıyla çalışır. Ajanı iş
 türü seçer (araclar/ajanlar.json → yonlendirme):
 
-    ozet       → litellm:yerel-hizli → litellm:gemini-hizli
+    ozet       → litellm:yerel-hizli
     kucuk-kod  → opencode (nvidia-kod) → codex → antigravity (test + inceleme)
     kod        → claude → codex → antigravity                (test + inceleme)
     plan       → claude (plan modu) → antigravity
     arastirma  → antigravity → claude (plan modu)
-    magaza     → litellm:yerel-hizli → litellm:gemini-hizli  (yalnızca taslak, onay sizde)
+    magaza     → litellm:yerel-hizli  (yalnızca taslak, onay sizde)
 
 Limite takılan ajan local-files/ajan-durum.json'a yazılır ve süre dolana dek
 atlanır; zincirin hepsi limitteyse madde geri sıraya girer.
